@@ -1,15 +1,34 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { PageHeader, Stat } from "@/components/app/kit";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Barcode,
+  Car,
+  Clock,
+  FileSpreadsheet,
+  Package,
+  Plus,
+  ShoppingCart,
+  TrendingDown,
+  TrendingUp,
+  Wallet,
+  Wrench,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { PageHeader, Stat, StatusBadge, Tabela, TD } from "@/components/app/kit";
 import { useColecao } from "@/lib/db";
-import type { OrdemServico, Produto } from "@/lib/schemas";
+import { useAuth } from "@/lib/auth";
+import { brl, dataBR, somaItens } from "@/lib/calc";
+import { pago, restante } from "@/lib/financeiro";
+import type { Cliente, Lancamento, OrdemServico, Produto, Veiculo } from "@/lib/schemas";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Painel — Gestão Auto Som" },
-      { name: "description", content: "Visão geral da operação da Gestão Auto Som." },
-      { property: "og:title", content: "Painel — Gestão Auto Som" },
-      { property: "og:description", content: "Visão geral da operação da Gestão Auto Som." },
+      { title: "Painel — Adriano Auto Som" },
+      { name: "description", content: "Cockpit e visão geral da operação da Adriano Auto Som." },
+      { property: "og:title", content: "Painel — Adriano Auto Som" },
+      { property: "og:description", content: "Cockpit e visão geral da operação da Adriano Auto Som." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -18,18 +37,273 @@ export const Route = createFileRoute("/")({
 });
 
 function Painel() {
+  const { pode } = useAuth();
   const { dados: produtos } = useColecao<Produto>("produtos");
   const { dados: ordens } = useColecao<OrdemServico>("ordens");
-  const baixo = produtos.filter((p) => p.quantidade <= p.estoqueMinimo).length;
-  const abertas = ordens.filter((o) => o.tipo === "os" && !["Entregue", "Cancelada"].includes(o.status)).length;
+  const { dados: clientes } = useColecao<Cliente>("clientes");
+  const { dados: veiculos } = useColecao<Veiculo>("veiculos");
+  const { dados: lancamentos } = useColecao<Lancamento>("lancamentos");
+
+  const verFinanceiro = pode("financeiro");
+  const mesAtual = new Date().toISOString().slice(0, 7);
+
+  // Filtros operacionais
+  const pecasBaixas = produtos.filter((p) => p.quantidade <= p.estoqueMinimo);
+  const emAtendimento = ordens.filter(
+    (o) => o.tipo === "os" && !["Entregue", "Cancelada"].includes(o.status),
+  );
+  const orcamentosPendentes = ordens.filter(
+    (o) => o.tipo === "orcamento" && o.situacaoOrcamento === "Pendente",
+  );
+
+  // Métricas do mês (apenas empresa e para quem tem permissão)
+  const lancamentosMes = lancamentos.filter((l) => {
+    const ref = l.vencimento || l.dataUltimoPagamento || l.pagoEm || "";
+    return ref.startsWith(mesAtual);
+  });
+
+  const recebidoMes = lancamentosMes
+    .filter((l) => l.tipo === "receber")
+    .reduce((s, l) => s + pago(l), 0);
+
+  const aReceberMes = lancamentosMes
+    .filter((l) => l.tipo === "receber")
+    .reduce((s, l) => s + restante(l), 0);
+
+  const aPagarMes = lancamentosMes
+    .filter((l) => l.tipo === "pagar")
+    .reduce((s, l) => s + restante(l), 0);
+
+  // Auxiliares para nomes
+  const getCliente = (id: string) => clientes.find((c) => c.id === id)?.nome ?? "—";
+  const getVeiculo = (id: string) => {
+    const v = veiculos.find((x) => x.id === id);
+    if (!v) return "—";
+    return `${v.marca} ${v.modelo} (${v.placa})`;
+  };
+
   return (
-    <div>
-      <PageHeader titulo="Painel" descricao="Visão geral da operação" />
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Stat rotulo="Produtos" valor={produtos.length} />
-        <Stat rotulo="Estoque baixo" valor={baixo} tom={baixo ? "alerta" : "ok"} />
-        <Stat rotulo="OS abertas" valor={abertas} />
+    <div className="space-y-6">
+      <PageHeader
+        titulo="Painel de controle"
+        descricao="Cockpit geral da oficina — Adriano Auto Som"
+      />
+
+      {/* 1. Barra de Ações Rápidas (Atalhos principais) */}
+      <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-border/70 bg-card/60 p-3 shadow-sm backdrop-blur">
+        <Button asChild className="gap-1.5 shadow-sm">
+          <Link to="/os/$id" params={{ id: "nova-os" }}>
+            <Plus className="h-4 w-4" />
+            Nova OS
+          </Link>
+        </Button>
+
+        <Button asChild variant="outline" className="gap-1.5">
+          <Link to="/os/$id" params={{ id: "novo-orcamento" }} search={{ t: "orcamento" }}>
+            <FileSpreadsheet className="h-4 w-4 text-primary" />
+            Novo Orçamento
+          </Link>
+        </Button>
+
+        <Button asChild variant="outline" className="gap-1.5">
+          <Link to="/pdv">
+            <ShoppingCart className="h-4 w-4 text-primary" />
+            PDV / Balcão
+          </Link>
+        </Button>
+
+        <Button asChild variant="outline" className="gap-1.5">
+          <Link to="/bipagem">
+            <Barcode className="h-4 w-4 text-primary" />
+            Bipar Entrada / Preço
+          </Link>
+        </Button>
+
+        <Button asChild variant="ghost" className="gap-1.5 ml-auto">
+          <Link to="/estoque">
+            <Package className="h-4 w-4" />
+            Estoque ({produtos.length})
+          </Link>
+        </Button>
       </div>
+
+      {/* 2. Indicadores Operacionais */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Stat
+          rotulo="Carros no pátio"
+          valor={emAtendimento.length}
+          detalhe={`${emAtendimento.filter((o) => o.status === "Em execução").length} em execução agora`}
+          tom={emAtendimento.length > 0 ? "ok" : "padrao"}
+          icone={<Car className="h-4 w-4 text-primary" />}
+        />
+
+        <Stat
+          rotulo="Orçamentos pendentes"
+          valor={orcamentosPendentes.length}
+          detalhe="Aguardando aprovação do cliente"
+          tom={orcamentosPendentes.length > 0 ? "alerta" : "padrao"}
+          icone={<Clock className="h-4 w-4 text-amber-500" />}
+        />
+
+        <Stat
+          rotulo="Estoque baixo"
+          valor={pecasBaixas.length}
+          detalhe={
+            pecasBaixas.length > 0
+              ? `${pecasBaixas.length} peças abaixo do mínimo`
+              : "Nenhum item em falta"
+          }
+          tom={pecasBaixas.length > 0 ? "perigo" : "ok"}
+          icone={<AlertTriangle className="h-4 w-4 text-destructive" />}
+        />
+      </div>
+
+      {/* 3. Indicadores Financeiros do Mês (Dona / Gestão) */}
+      {verFinanceiro && (
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm">
+          <div className="mb-4 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Wallet className="h-5 w-5 text-primary" />
+              <h2 className="text-base font-bold tracking-wide">Movimentação da Empresa no Mês</h2>
+            </div>
+            <Button asChild variant="ghost" size="sm" className="text-xs">
+              <Link to="/financeiro">
+                Ver financeiro completo
+                <ArrowRight className="ml-1 h-3.5 w-3.5" />
+              </Link>
+            </Button>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
+              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                <span>Recebido (mês)</span>
+                <TrendingUp className="h-4 w-4" />
+              </div>
+              <p className="mt-2 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+                {brl(recebidoMes)}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
+              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                <span>A receber</span>
+                <Clock className="h-4 w-4" />
+              </div>
+              <p className="mt-2 text-2xl font-bold text-amber-600 dark:text-amber-400">
+                {brl(aReceberMes)}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-rose-500/20 bg-rose-500/5 p-4">
+              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                <span>A pagar</span>
+                <TrendingDown className="h-4 w-4" />
+              </div>
+              <p className="mt-2 text-2xl font-bold text-rose-600 dark:text-rose-400">
+                {brl(aPagarMes)}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. Lista de Carros no Pátio (OS em andamento) */}
+      <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm">
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Wrench className="h-5 w-5 text-primary" />
+            <h2 className="text-base font-bold tracking-wide">
+              Veículos no Pátio ({emAtendimento.length})
+            </h2>
+          </div>
+          <Button asChild variant="outline" size="sm" className="text-xs">
+            <Link to="/os">Ver todas as OS</Link>
+          </Button>
+        </div>
+
+        {emAtendimento.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border py-8 text-center">
+            <Car className="mx-auto h-10 w-10 text-muted-foreground/40" />
+            <p className="mt-2 font-medium text-muted-foreground">Pátio livre no momento</p>
+            <p className="text-xs text-muted-foreground">
+              Nenhuma ordem de serviço em andamento. Clique em "Nova OS" para iniciar um
+              atendimento.
+            </p>
+          </div>
+        ) : (
+          <Tabela cab={["Nº", "Emissão", "Cliente", "Veículo", "Status", "Total", "Ação"]}>
+            {emAtendimento.map((o) => (
+              <tr key={o.id} className="hover:bg-muted/40 transition-colors">
+                <td className={TD}>
+                  <span className="font-mono font-bold text-primary">{o.numero}</span>
+                </td>
+                <td className={TD}>{dataBR(o.emissao)}</td>
+                <td className={`${TD} font-medium`}>{getCliente(o.clienteId)}</td>
+                <td className={TD}>{getVeiculo(o.veiculoId)}</td>
+                <td className={TD}>
+                  <StatusBadge status={o.status} />
+                </td>
+                <td className={`${TD} font-semibold`}>
+                  {brl(somaItens(o.itens) - (o.descontoGeral || 0))}
+                </td>
+                <td className={TD}>
+                  <Button asChild size="sm" variant="ghost" className="h-8 gap-1 px-2.5 text-xs">
+                    <Link to="/os/$id" params={{ id: o.id }}>
+                      Abrir
+                      <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </Tabela>
+        )}
+      </div>
+
+      {/* 5. Alerta de Reposição de Estoque (Apenas se houver itens baixos) */}
+      {pecasBaixas.length > 0 && (
+        <div className="rounded-2xl border border-destructive/20 bg-destructive/5 p-5 shadow-sm">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="h-5 w-5" />
+              <h2 className="text-base font-bold">Peças que precisam de reposição urgente</h2>
+            </div>
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="border-destructive/30 text-xs text-destructive hover:bg-destructive/10"
+            >
+              <Link to="/estoque">Ir para o estoque</Link>
+            </Button>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {pecasBaixas.slice(0, 6).map((p) => (
+              <div
+                key={p.id}
+                className="flex items-center justify-between rounded-xl border border-destructive/20 bg-background/80 p-3 text-xs shadow-xs"
+              >
+                <div>
+                  <p className="font-semibold text-foreground">{p.nome}</p>
+                  <p className="font-mono text-muted-foreground">
+                    {p.codigoBarras || p.marca || "Sem cód."}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <span className="rounded-md bg-destructive/15 px-2 py-0.5 font-bold text-destructive">
+                    {p.quantidade} {p.unidade}
+                  </span>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">
+                    Mín: {p.estoqueMinimo}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
