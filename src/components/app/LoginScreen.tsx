@@ -40,7 +40,7 @@ export function LoginScreen() {
     <div className="grid min-h-screen lg:grid-cols-2">
       <div className="relative hidden flex-col justify-between overflow-hidden bg-sidebar p-12 lg:flex">
         <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-md bg-primary text-primary-foreground"><Speaker className="h-7 w-7" /></div>
+          <img src="/SELO.png" alt="Adriano Auto Som" className="h-14 w-14 rounded-2xl object-contain shadow-md" />
           <div>
             <p className="font-display text-xl font-bold tracking-widest">ADRIANO AUTO SOM</p>
             <p className="text-xs text-muted-foreground">{EMPRESA.slogan}</p>

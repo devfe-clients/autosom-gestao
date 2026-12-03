@@ -70,8 +70,8 @@ function Nav({ onNav }: { onNav?: (() => void) | undefined }) {
                 : path.startsWith(i.to);
               return (
                 <Link key={i.to} to={i.to} onClick={onNav}
-                  className={cn("flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                    ativo ? "bg-primary text-primary-foreground" : "text-sidebar-foreground hover:bg-sidebar-accent")}>
+                  className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all",
+                    ativo ? "bg-primary text-primary-foreground font-semibold shadow-sm" : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-foreground")}>
                   <i.icon className="h-4 w-4" />
                   {i.label}
                 </Link>
@@ -89,7 +89,7 @@ function Lateral({ onNav }: { onNav?: () => void }) {
   return (
     <div className="flex h-full flex-col bg-sidebar">
       <div className="flex items-center gap-3 border-b border-sidebar-border px-4 py-4">
-        <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary text-primary-foreground"><Speaker className="h-6 w-6" /></div>
+        <img src="/SELO.png" alt="Adriano Auto Som" className="h-10 w-10 rounded-xl object-contain shadow-sm" />
         <div className="leading-tight">
           <p className="font-display text-sm font-bold tracking-widest">ADRIANO AUTO SOM</p>
           <p className="text-[11px] text-muted-foreground">Sistema de gestão</p>
@@ -125,6 +125,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <SheetTrigger asChild><Button variant="ghost" size="icon" aria-label="Menu"><Menu /></Button></SheetTrigger>
             <SheetContent side="left" className="w-64 p-0"><Lateral onNav={() => setAberto(false)} /></SheetContent>
           </Sheet>
+          <img src="/SELO.png" alt="Adriano Auto Som" className="h-7 w-7 rounded-lg object-contain" />
           <span className="font-display font-bold tracking-widest">ADRIANO AUTO SOM</span>
         </header>
         <main className="flex-1 p-4 md:p-8">
