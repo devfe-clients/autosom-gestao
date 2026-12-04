@@ -42,7 +42,7 @@ export const placaSchema = z
   .string()
   .trim()
   .transform((v) => v.toUpperCase().replace(/[^A-Z0-9]/g, ""))
-  .refine((v) => /^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(v), "Placa inválida (ABC1234 ou ABC1D23)");
+  .refine((v) => v === "" || /^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(v), "Placa inválida (ABC1234 ou ABC1D23)");
 
 const base = {
   id: z.string().min(1),
@@ -80,7 +80,7 @@ export type Cliente = z.infer<typeof clienteSchema>;
 export const veiculoSchema = z.object({
   ...base,
   clienteId: z.string().min(1, "Selecione o cliente"),
-  placa: placaSchema,
+  placa: placaSchema.default(""),
   marca: z.string().trim().min(1, "Informe a marca").max(40),
   modelo: z.string().trim().min(1, "Informe o modelo").max(80),
   ano: z.coerce
@@ -214,7 +214,21 @@ export const statusOS = [
   "Entregue",
   "Cancelada",
 ] as const;
-export const statusOrcamento = ["Pendente", "Aprovado", "Recusado", "Convertido"] as const;
+export const statusOrcamento = ["Pendente", "Aprovado", "Reprovado", "Convertido"] as const;
+export type StatusOrcamento = (typeof statusOrcamento)[number];
+
+export const opcoesGarantia = [
+  "Sem garantia",
+  "3 meses",
+  "6 meses",
+  "1 ano",
+  "3 anos",
+  "5 anos",
+  "Permanente",
+  "Apenas mão de obra",
+  "Sem garantia - acessórios cliente",
+] as const;
+export type OpcaoGarantia = (typeof opcoesGarantia)[number];
 
 export const ordemSchema = z
   .object({
@@ -230,7 +244,8 @@ export const ordemSchema = z
     validadeDias: z.coerce.number().int().min(1).max(90).default(7),
     servicoSolicitado: z.string().max(2000).default(""),
     observacoes: z.string().max(2000).default(""),
-    garantiaDias: z.coerce.number().int().min(0).max(3650).default(90),
+    garantia: z.string().default("3 meses"),
+    garantiaDias: z.coerce.number().int().min(0).max(3650).optional().default(90),
     tecnico: z.string().max(80).default(""),
     itens: z.array(itemOSSchema).max(200).default([]),
     descontoGeral: z.coerce.number().min(0).default(0),

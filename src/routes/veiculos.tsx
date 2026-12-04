@@ -26,7 +26,7 @@ function Veiculos() {
   const [busca, setBusca] = useState("");
   const [form, setForm] = useState<(typeof VAZIO & { id?: string }) | null>(null);
   const nomeCli = (id: string) => clientes.find((c) => c.id === id)?.nome ?? "—";
-  const lista = dados.filter((v) => `${v.placa} ${v.modelo} ${v.marca} ${nomeCli(v.clienteId)}`.toLowerCase().includes(busca.toLowerCase()));
+  const lista = dados.filter((v) => `${v.placa || ""} ${v.modelo} ${v.marca} ${nomeCli(v.clienteId)}`.toLowerCase().includes(busca.toLowerCase()));
   async function salvar() {
     if (!form) return;
     try {
@@ -37,8 +37,8 @@ function Veiculos() {
   }
   async function excluir(v: Veiculo) {
     if (ordens.some((o) => o.veiculoId === v.id)) return void toast.error("Veículo possui OS vinculadas.");
-    if (!confirm(`Excluir ${v.placa}?`)) return;
-    try { await gravar({ autor, remocoes: [{ colecao: "veiculos", id: v.id, detalhe: `Veículo ${v.placa} excluído` }] }); }
+    if (!confirm(`Excluir ${v.placa || `${v.marca} ${v.modelo}`}?`)) return;
+    try { await gravar({ autor, remocoes: [{ colecao: "veiculos", id: v.id, detalhe: `Veículo ${v.placa || v.modelo} excluído` }] }); }
     catch (e) { toast.error(erroMsg(e)); }
   }
   const set = (k: keyof typeof VAZIO) => (e: { target: { value: string } }) => setForm((f) => f && { ...f, [k]: e.target.value });
@@ -50,7 +50,7 @@ function Veiculos() {
         <Tabela cab={["Placa", "Veículo", "Ano", "Cliente", "OS", ""]}>
           {lista.map((v) => (
             <tr key={v.id}>
-              <td className={`${TD} font-mono font-semibold`}>{v.placa}</td>
+              <td className={`${TD} font-mono font-semibold`}>{v.placa || "—"}</td>
               <td className={TD}>{v.marca} {v.modelo} {v.cor && `· ${v.cor}`}</td>
               <td className={TD}>{v.ano}</td>
               <td className={TD}>{nomeCli(v.clienteId)}</td>
@@ -74,7 +74,7 @@ function Veiculos() {
                   {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
                 </select>
               </Campo>
-              <Campo rotulo="Placa"><Input value={form.placa} onChange={set("placa")} className="font-mono uppercase" /></Campo>
+              <Campo rotulo="Placa (opcional)"><Input value={form.placa} onChange={set("placa")} className="font-mono uppercase" placeholder="ABC1234 ou ABC1D23" /></Campo>
               <Campo rotulo="Ano"><Input type="number" value={form.ano} onChange={set("ano")} /></Campo>
               <Campo rotulo="Marca"><Input value={form.marca} onChange={set("marca")} /></Campo>
               <Campo rotulo="Modelo"><Input value={form.modelo} onChange={set("modelo")} /></Campo>

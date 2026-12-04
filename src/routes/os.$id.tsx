@@ -13,9 +13,21 @@ import { brl, centavos, dataHoraBR, hojeISO, linkWhatsApp, somaItens, totalItem 
 import { EMPRESA } from "@/lib/empresa";
 import { FotosVistoria } from "@/components/app/FotosVistoria";
 import {
-  estadosChecklist, formasPagamento, itensChecklist, statusOS, statusOrcamento,
-  type Checklist, type Cliente, type FormaPagamento, type ItemOS, type OrdemServico, type Produto, type Veiculo,
+  estadosChecklist,
+  formasPagamento,
+  itensChecklist,
+  opcoesGarantia,
+  statusOrcamento,
+  statusOS,
+  type Checklist,
+  type Cliente,
+  type FormaPagamento,
+  type ItemOS,
+  type OrdemServico,
+  type Produto,
+  type Veiculo,
 } from "@/lib/schemas";
+
 
 export const Route = createFileRoute("/os/$id")({
   validateSearch: (s: Record<string, unknown>): { t?: "orcamento" } => (s["t"] === "orcamento" ? { t: "orcamento" } : {}),
@@ -25,7 +37,7 @@ export const Route = createFileRoute("/os/$id")({
 
 type O = Omit<OrdemServico, "id"> & { id: string };
 const checkVazio = (): Checklist => ({ itens: {}, combustivel: "1/2", km: 0, tensaoBateria: "", pertences: "", observacoes: "", responsavel: "", dataHora: "", fotos: [] });
-const novaOrdem = (id: string): O => ({ id: novoId(), numero: "", tipo: id === "nova-os" ? "os" : "orcamento", clienteId: "", veiculoId: "", status: "Aberta", situacaoOrcamento: "Pendente", emissao: new Date().toISOString(), previsao: "", validadeDias: 7, servicoSolicitado: "", observacoes: "", garantiaDias: 90, tecnico: "", itens: [], descontoGeral: 0, orcamentoOrigemId: "", pago: false, checklistEntrada: checkVazio() });
+const novaOrdem = (id: string): O => ({ id: novoId(), numero: "", tipo: id === "nova-os" ? "os" : "orcamento", clienteId: "", veiculoId: "", status: "Aberta", situacaoOrcamento: "Pendente", emissao: new Date().toISOString(), previsao: "", validadeDias: 7, servicoSolicitado: "", observacoes: "", garantia: "3 meses", garantiaDias: 90, tecnico: "", itens: [], descontoGeral: 0, orcamentoOrigemId: "", pago: false, checklistEntrada: checkVazio() });
 
 function Editor() {
   const { id } = Route.useParams();
@@ -67,7 +79,7 @@ function Editor() {
   const total = centavos(subtotal - o.descontoGeral);
   const cliente = clientes.find((c) => c.id === o.clienteId);
   const veiculo = veiculos.find((v) => v.id === o.veiculoId);
-  const veic = veiculo ? ` ${veiculo.modelo} (${veiculo.placa})` : "";
+  const veic = veiculo ? ` ${veiculo.modelo}${veiculo.placa ? ` (${veiculo.placa})` : ""}` : "";
   const mensagemZap = !cliente ? "" : !isOS
     ? `Olá ${cliente.nome}! Adriano Auto Som. Segue o orçamento ${o.numero} para o seu veículo${veic}. Total: ${brl(total)}. Podemos aprovar o serviço?`
     : o.status === "Pronta"
@@ -159,11 +171,12 @@ function Editor() {
         <p className="font-bold">{EMPRESA.nomeFantasia} — {EMPRESA.razaoSocial} — CNPJ {EMPRESA.cnpj}</p>
         <p className="text-sm">{EMPRESA.endereco} · {EMPRESA.cidade}</p>
         <h1 className="mt-2 text-xl font-bold">{isOS ? "Ordem de serviço" : "Orçamento"} {o.numero}</h1>
-        <p className="text-sm">Cliente: {cliente?.nome} · {cliente?.telefone} · Veículo: {veiculo ? `${veiculo.marca} ${veiculo.modelo} ${veiculo.placa}` : "—"}</p>
+        <p className="text-sm">Cliente: {cliente?.nome} · {cliente?.telefone} · Veículo: {veiculo ? `${veiculo.marca} ${veiculo.modelo}${veiculo.placa ? ` (${veiculo.placa})` : ""}` : "—"}</p>
+        {isOS && <p className="text-sm">Técnico: {o.tecnico || "—"} · Garantia: {o.garantia || "3 meses"}</p>}
       </div>
       <section className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
         <Campo rotulo="Cliente"><select className={SEL} value={o.clienteId} onChange={(e) => up({ clienteId: e.target.value, veiculoId: "" })}><option value="">Selecione…</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Campo>
-        <Campo rotulo="Veículo"><select className={SEL} value={o.veiculoId} onChange={(e) => up({ veiculoId: e.target.value })}><option value="">{isOS ? "Selecione…" : "(opcional)"}</option>{veiculos.filter((v) => v.clienteId === o.clienteId).map((v) => <option key={v.id} value={v.id}>{v.placa} · {v.modelo}</option>)}</select></Campo>
+        <Campo rotulo="Veículo"><select className={SEL} value={o.veiculoId} onChange={(e) => up({ veiculoId: e.target.value })}><option value="">{isOS ? "Selecione…" : "(opcional)"}</option>{veiculos.filter((v) => v.clienteId === o.clienteId).map((v) => <option key={v.id} value={v.id}>{v.placa ? `${v.placa} · ` : ""}{v.modelo}</option>)}</select></Campo>
         {isOS ? (
           <Campo rotulo="Status"><select className={SEL} value={o.status} onChange={(e) => up({ status: e.target.value as O["status"] })}>{statusOS.map((s) => <option key={s}>{s}</option>)}</select></Campo>
         ) : (
@@ -171,8 +184,17 @@ function Editor() {
         )}
         <Campo rotulo="Técnico"><Input value={o.tecnico} onChange={(e) => up({ tecnico: e.target.value })} /></Campo>
         <Campo rotulo="Previsão"><Input type="date" value={o.previsao} onChange={(e) => up({ previsao: e.target.value })} /></Campo>
-        {isOS ? <Campo rotulo="Garantia (dias)"><Input type="number" value={o.garantiaDias} onChange={(e) => up({ garantiaDias: Number(e.target.value) })} /></Campo>
-          : <Campo rotulo="Validade (dias)"><Input type="number" value={o.validadeDias} onChange={(e) => up({ validadeDias: Number(e.target.value) })} /></Campo>}
+        {isOS ? (
+          <Campo rotulo="Garantia">
+            <select className={SEL} value={o.garantia || "3 meses"} onChange={(e) => up({ garantia: e.target.value })}>
+              {opcoesGarantia.map((g) => <option key={g} value={g}>{g}</option>)}
+            </select>
+          </Campo>
+        ) : (
+          <Campo rotulo="Validade (dias)">
+            <Input type="number" value={o.validadeDias} onChange={(e) => up({ validadeDias: Number(e.target.value) })} />
+          </Campo>
+        )}
         <Campo rotulo="Serviço solicitado" className="sm:col-span-2"><Textarea value={o.servicoSolicitado} onChange={(e) => up({ servicoSolicitado: e.target.value })} /></Campo>
       </section>
 
