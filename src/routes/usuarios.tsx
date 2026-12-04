@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { KeyRound, Pencil, Plus } from "lucide-react";
+import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -61,6 +61,23 @@ function Usuarios() {
     try { await gravar({ autor, escritas: [{ colecao: "usuarios", acao: "status", detalhe: `${u.nome} ${u.ativo ? "desativado" : "reativado"}`, registro: { ...u, ativo: !u.ativo } }] }); }
     catch (e) { toast.error(erroMsg(e)); }
   }
+  async function excluir(u: Usuario) {
+    if (u.id === usuario?.uid) return void toast.error("Você não pode excluir seu próprio usuário.");
+    if (!confirm(`Tem certeza que deseja excluir permanentemente o usuário "${u.nome}" (${u.email})? Esta ação não pode ser desfeita.`)) return;
+    try {
+      await gravar({
+        autor,
+        remocoes: [{
+          colecao: "usuarios",
+          id: u.id,
+          detalhe: `Usuário ${u.nome} (${u.email}) excluído`,
+        }],
+      });
+      toast.success("Usuário excluído com sucesso");
+    } catch (e) {
+      toast.error(erroMsg(e));
+    }
+  }
   async function alternarCusto(u: Usuario) {
     try {
       await gravar({
@@ -119,6 +136,17 @@ function Usuarios() {
                 </Button>
               )}
               <Button size="sm" variant="secondary" onClick={() => void alternar(u)}>{u.ativo ? "Desativar" : "Reativar"}</Button>
+              {!u.ativo && usuario?.perfil === "proprietaria" && u.id !== usuario?.uid && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  title="Excluir permanentemente"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => void excluir(u)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              )}
             </td>
           </tr>
         ))}
