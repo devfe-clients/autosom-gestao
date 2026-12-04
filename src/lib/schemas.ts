@@ -120,6 +120,8 @@ export const produtoSchema = z.object({
   sku: opc(z.string().trim().max(40)),
   categoria: z.string().trim().max(60).default("Outros"),
   marca: opc(z.string().trim().max(60)),
+  fornecedorId: opc(z.string()),
+  fornecedorNome: opc(z.string().trim().max(120)),
   unidade: z.enum(["UN", "PAR", "KIT", "M", "CX"]).default("UN"),
   custo: z.coerce.number().min(0, "Custo inválido").max(1_000_000),
   precoVenda: z.coerce.number().min(0, "Preço inválido").max(1_000_000),

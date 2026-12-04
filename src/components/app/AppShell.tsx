@@ -24,7 +24,7 @@ const GRUPOS: { titulo: string; itens: Item[] }[] = [
   ] },
   { titulo: "Estoque", itens: [
     { to: "/estoque", label: "Estoque", icon: Package, perm: "estoque" },
-    { to: "/bipagem", label: "Bipar entrada", icon: ScanBarcode, perm: "estoque" },
+    { to: "/bipagem", label: "Bipagem", icon: ScanBarcode, perm: "estoque" },
     { to: "/etiquetas", label: "Etiquetas", icon: Tag, perm: "etiquetas" },
     { to: "/compras", label: "Compras", icon: ShoppingCart, perm: "compras" },
   ] },

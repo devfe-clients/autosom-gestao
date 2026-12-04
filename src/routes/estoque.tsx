@@ -1,33 +1,82 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Camera, Pencil, Plus, Printer, ScanBarcode, SlidersHorizontal, Tag, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Campo, PageHeader, SEL, Stat, Tabela, TD, Vazio, erroMsg } from "@/components/app/kit";
+import { ScannerCamera } from "@/components/app/ScannerCamera";
 import { gravar, novoId, useColecao } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
 import { meta } from "@/lib/meta";
 import { brl, dataHoraBR } from "@/lib/calc";
 import { gerarEANInterno } from "@/lib/codigo-barras";
-import { categoriasProduto, type Movimento, type Produto } from "@/lib/schemas";
+import {
+  filtrarMovimentos,
+  imprimirEtiqueta,
+  imprimirInventario,
+  imprimirMovimentos,
+  intervaloPeriodo,
+  origemMovimento,
+  type PeriodoId,
+} from "@/lib/imprimir";
+import { categoriasProduto, type Fornecedor, type Movimento, type Produto } from "@/lib/schemas";
 
 export const Route = createFileRoute("/estoque")({
   head: () => meta("Estoque", "Produtos, saldos e movimentações de estoque."),
   component: Estoque,
 });
 
-const VAZIO = { nome: "", codigoBarras: "", sku: "", categoria: "Outros", marca: "", unidade: "UN", custo: "0", precoVenda: "0", quantidade: "0", estoqueMinimo: "1", localizacao: "" };
+const VAZIO = { nome: "", codigoBarras: "", sku: "", categoria: "Outros", marca: "", unidade: "UN", custo: "0", precoVenda: "0", quantidade: "0", estoqueMinimo: "1", localizacao: "", fornecedorId: "", fornecedorNome: "" };
 type Form = typeof VAZIO & { id?: string; criadoEm?: string };
+
+const UNIDADES = [
+  { valor: "UN", rotulo: "UN — Unidade" },
+  { valor: "M", rotulo: "M — Metro" },
+  { valor: "PAR", rotulo: "PAR — Par" },
+  { valor: "KIT", rotulo: "KIT — Kit" },
+  { valor: "CX", rotulo: "CX — Caixa" },
+];
+
+const PERIODOS: { id: PeriodoId; rotulo: string }[] = [
+  { id: "hoje", rotulo: "Hoje" },
+  { id: "7dias", rotulo: "Últimos 7 dias" },
+  { id: "mes", rotulo: "Mês atual" },
+  { id: "intervalo", rotulo: "Período (de / até)" },
+];
+
+/** Campo de moeda com prefixo R$: o usuário digita só números e o valor entra em centavos (ex.: 1250 vira 12,50). */
+function MoedaInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const num = Number(value) || 0;
+  return (
+    <div className="relative">
+      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">R$</span>
+      <Input
+        inputMode="numeric"
+        className="pl-10 text-right font-semibold"
+        value={num.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => {
+          const valor = Number(e.target.value.replace(/\D/g, "")) / 100;
+          if (valor <= 1_000_000) onChange(valor.toFixed(2));
+        }}
+      />
+    </div>
+  );
+}
 
 function Estoque() {
   const { autor, pode } = useAuth();
   const { dados } = useColecao<Produto>("produtos");
   const { dados: movs } = useColecao<Movimento>("movimentos");
+  const { dados: fornecedores } = useColecao<Fornecedor>("fornecedores");
   const [busca, setBusca] = useState("");
   const [categoria, setCategoria] = useState("");
   const [form, setForm] = useState<Form | null>(null);
+  const [bipar, setBipar] = useState<{ leitura: string; camera: boolean } | null>(null);
+  const [impMov, setImpMov] = useState<{ periodo: PeriodoId; de: string; ate: string } | null>(null);
+  const fornecedoresOrdenados = [...fornecedores].sort((a, b) => a.nome.localeCompare(b.nome));
   const [ajuste, setAjuste] = useState<{ p: Produto; delta: string; obs: string } | null>(null);
   const verCusto = pode("ver-custo");
   const categorias = [...new Set<string>([...categoriasProduto, ...dados.map((p) => p.categoria).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
@@ -71,10 +120,73 @@ function Estoque() {
       toast.error(erroMsg(e));
     }
   }
+  function aplicarCodigo(bruto: string) {
+    const codigo = bruto.trim();
+    if (!codigo || !form) return;
+    const outro = dados.find((p) => p.codigoBarras === codigo && p.id !== form.id);
+    if (outro) toast.warning(`Este código já pertence a "${outro.nome}".`);
+    setForm({ ...form, codigoBarras: codigo });
+    setBipar(null);
+  }
+  const aplicarRef = useRef(aplicarCodigo);
+  useEffect(() => {
+    aplicarRef.current = aplicarCodigo;
+  });
+  const onCodigoCamera = useCallback((c: string) => aplicarRef.current(c), []);
+  function etiquetaRapida(p: Produto) {
+    if (!p.codigoBarras) return void toast.error("Cadastre um código de barras neste produto antes de imprimir a etiqueta.");
+    imprimirEtiqueta(p);
+  }
+  const estornados = new Set(movs.filter((x) => x.origem === "estorno" && x.referenciaId).map((x) => x.referenciaId));
+  async function estornar(m: Movimento) {
+    const prod = dados.find((p) => p.id === m.produtoId);
+    if (!prod) return void toast.error("Produto não encontrado para estornar.");
+    const delta = -m.delta;
+    if (prod.quantidade + delta < 0) return void toast.error(`Não dá para estornar: o saldo atual (${prod.quantidade}) ficaria negativo.`);
+    const sinal = delta > 0 ? "+" : "";
+    if (!confirm(`Estornar a movimentação de "${m.produtoNome}"?\n\nSerá lançado um ajuste de ${sinal}${delta} (saldo ${prod.quantidade} → ${prod.quantidade + delta}). O registro original continua no histórico.`)) return;
+    try {
+      await gravar({
+        autor,
+        movimentos: [{
+          produtoId: m.produtoId,
+          delta,
+          origem: "estorno",
+          referenciaId: m.id,
+          observacao: `Estorno de ${m.origem} de ${dataHoraBR(m.criadoEm)} (${m.delta > 0 ? "+" : ""}${m.delta})`,
+        }],
+      });
+      toast.success("Movimentação estornada");
+    } catch (e) {
+      toast.error(erroMsg(e));
+    }
+  }
+  function imprimirMov() {
+    if (!impMov) return;
+    const intervalo = intervaloPeriodo(impMov.periodo, impMov.de, impMov.ate);
+    if (!intervalo) return void toast.error("Informe um período válido (data inicial até a final).");
+    const filtradas = filtrarMovimentos(movs, intervalo.inicio, intervalo.fim);
+    if (!filtradas.length) return void toast.info("Nenhuma movimentação nesse período.");
+    imprimirMovimentos(filtradas, intervalo.rotulo);
+    setImpMov(null);
+  }
+  function imprimirEstoque() {
+    if (!dados.length) return void toast.info("Não há produtos no estoque para imprimir.");
+    imprimirInventario(dados, verCusto);
+  }
   const set = (k: keyof typeof VAZIO) => (e: { target: { value: string } }) => setForm((f) => f && { ...f, [k]: e.target.value });
   return (
     <div className="space-y-6">
-      <PageHeader titulo="Estoque" descricao={`${lista.length} de ${dados.length} produtos${busca || categoria ? " (filtrado)" : ""}`} acoes={<Button onClick={() => setForm({ ...VAZIO })}><Plus className="mr-1 h-4 w-4" />Novo produto</Button>} />
+      <PageHeader
+        titulo="Estoque"
+        descricao={`${lista.length} de ${dados.length} produtos${busca || categoria ? " (filtrado)" : ""}`}
+        acoes={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={imprimirEstoque}><Printer className="mr-1 h-4 w-4" />Imprimir estoque</Button>
+            <Button onClick={() => setForm({ ...VAZIO })}><Plus className="mr-1 h-4 w-4" />Novo produto</Button>
+          </div>
+        }
+      />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat rotulo="Unidades em estoque" valor={String(totais.un)} detalhe={`${lista.length} produtos`} />
         {verCusto && <Stat rotulo="Valor a custo" valor={brl(totais.custo)} />}
@@ -128,7 +240,8 @@ function Estoque() {
                 )}
               </td>
               <td className={`${TD} whitespace-nowrap text-right`}>
-                <Button size="icon" variant="ghost" title="Editar produto" onClick={() => setForm({ ...VAZIO, ...p, sku: p.sku ?? "", marca: p.marca ?? "", localizacao: p.localizacao ?? "", custo: String(p.custo), precoVenda: String(p.precoVenda), quantidade: String(p.quantidade), estoqueMinimo: String(p.estoqueMinimo) } as Form)}><Pencil className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" title="Imprimir etiqueta" onClick={() => etiquetaRapida(p)}><Tag className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" title="Editar produto" onClick={() => setForm({ ...VAZIO, ...p, sku: p.sku ?? "", marca: p.marca ?? "", localizacao: p.localizacao ?? "", fornecedorId: p.fornecedorId ?? "", fornecedorNome: p.fornecedorNome ?? "", custo: String(p.custo), precoVenda: String(p.precoVenda), quantidade: String(p.quantidade), estoqueMinimo: String(p.estoqueMinimo) } as Form)}><Pencil className="h-4 w-4" /></Button>
                 {pode("ajustar-estoque") && <Button size="icon" variant="ghost" title="Ajustar saldo" onClick={() => setAjuste({ p, delta: "", obs: "" })}><SlidersHorizontal className="h-4 w-4" /></Button>}
                 {pode("excluir") && (
                   <Button size="icon" variant="ghost" title="Excluir produto" className="text-destructive hover:text-destructive" onClick={() => void excluir(p)}>
@@ -141,19 +254,40 @@ function Estoque() {
         </Tabela>
       )}
       <div>
-        <h2 className="mb-2 font-display text-lg font-bold">Últimas movimentações</h2>
-        <Tabela cab={["Data", "Produto", "Tipo", "Qtd", "Saldo", "Origem", "Por"]}>
-          {[...movs].sort((a, b) => b.criadoEm!.localeCompare(a.criadoEm!)).slice(0, 30).map((m) => (
-            <tr key={m.id}>
-              <td className={TD}>{dataHoraBR(m.criadoEm)}</td>
-              <td className={TD}>{m.produtoNome}</td>
-              <td className={`${TD} ${m.tipo === "entrada" ? "text-success" : "text-destructive"}`}>{m.tipo}</td>
-              <td className={TD}>{m.delta > 0 ? "+" : ""}{m.delta}</td>
-              <td className={TD}>{m.saldoAnterior} → {m.saldoApos}</td>
-              <td className={TD}>{m.origem}</td>
-              <td className={TD}>{m.criadoPorNome}</td>
-            </tr>
-          ))}
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-bold">Últimas movimentações</h2>
+          <Button size="sm" variant="outline" onClick={() => setImpMov({ periodo: "hoje", de: "", ate: "" })}>
+            <Printer className="mr-1.5 h-4 w-4" />Imprimir movimentações
+          </Button>
+        </div>
+        <Tabela cab={["Data", "Produto", "Tipo", "Qtd", "Saldo", "Origem / Motivo", "Por", ...(pode("ajustar-estoque") ? [""] : [])]}>
+          {[...movs].sort((a, b) => b.criadoEm!.localeCompare(a.criadoEm!)).slice(0, 30).map((m) => {
+            const origem = origemMovimento(m);
+            return (
+              <tr key={m.id}>
+                <td className={TD}>{dataHoraBR(m.criadoEm)}</td>
+                <td className={TD}>{m.produtoNome}</td>
+                <td className={`${TD} ${m.tipo === "entrada" ? "text-success" : "text-destructive"}`}>{m.tipo}</td>
+                <td className={TD}>{m.delta > 0 ? "+" : ""}{m.delta}</td>
+                <td className={TD}>{m.saldoAnterior} → {m.saldoApos}</td>
+                <td className={TD}>
+                  {origem.titulo}
+                  {origem.detalhe && <div className="text-xs text-muted-foreground">{origem.detalhe}</div>}
+                  {estornados.has(m.id) && <div className="text-xs font-medium text-warning">Estornado</div>}
+                </td>
+                <td className={TD}>{m.criadoPorNome}</td>
+                {pode("ajustar-estoque") && (
+                  <td className={`${TD} whitespace-nowrap text-right`}>
+                    {(m.origem === "ajuste" || m.origem === "bipagem") && !estornados.has(m.id) && (
+                      <Button size="icon" variant="ghost" title="Estornar movimentação" onClick={() => void estornar(m)}>
+                        <Undo2 className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </td>
+                )}
+              </tr>
+            );
+          })}
         </Tabela>
       </div>
       <Dialog open={!!form} onOpenChange={(v) => !v && setForm(null)}>
@@ -162,17 +296,34 @@ function Estoque() {
           {form && (
             <div className="grid gap-3 sm:grid-cols-2">
               <Campo rotulo="Nome" className="sm:col-span-2"><Input value={form.nome} onChange={set("nome")} /></Campo>
-              <Campo rotulo="Código de barras">
+              <Campo rotulo="Código de barras" className="sm:col-span-2">
                 <div className="flex gap-2">
                   <Input value={form.codigoBarras} onChange={set("codigoBarras")} className="font-mono" />
+                  <Button type="button" variant="secondary" onClick={() => setBipar({ leitura: "", camera: false })}><ScanBarcode className="mr-1 h-4 w-4" />Bipar</Button>
                   <Button type="button" variant="secondary" onClick={() => setForm({ ...form, codigoBarras: gerarEANInterno(dados.map((p) => p.codigoBarras)) })}>Gerar</Button>
                 </div>
               </Campo>
               <Campo rotulo="Marca"><Input value={form.marca} onChange={set("marca")} /></Campo>
               <Campo rotulo="Categoria"><select className={SEL} value={form.categoria} onChange={set("categoria")}>{categoriasProduto.map((c) => <option key={c}>{c}</option>)}</select></Campo>
-              <Campo rotulo="Unidade"><select className={SEL} value={form.unidade} onChange={set("unidade")}>{["UN", "PAR", "KIT", "M", "CX"].map((c) => <option key={c}>{c}</option>)}</select></Campo>
-              <Campo rotulo="Custo (R$)"><Input type="number" step="0.01" value={form.custo} onChange={set("custo")} /></Campo>
-              <Campo rotulo="Preço de venda (R$)"><Input type="number" step="0.01" value={form.precoVenda} onChange={set("precoVenda")} /></Campo>
+              <Campo rotulo="Unidade de medida"><select className={SEL} value={form.unidade} onChange={set("unidade")}>{UNIDADES.map((u) => <option key={u.valor} value={u.valor}>{u.rotulo}</option>)}</select></Campo>
+              <Campo rotulo="Fornecedor">
+                <select
+                  className={SEL}
+                  value={form.fornecedorId}
+                  onChange={(e) => {
+                    const f = fornecedores.find((x) => x.id === e.target.value);
+                    setForm({ ...form, fornecedorId: e.target.value, fornecedorNome: f?.nome ?? "" });
+                  }}
+                >
+                  <option value="">Sem fornecedor</option>
+                  {form.fornecedorId && !fornecedores.some((f) => f.id === form.fornecedorId) && (
+                    <option value={form.fornecedorId}>{form.fornecedorNome || "Fornecedor removido"}</option>
+                  )}
+                  {fornecedoresOrdenados.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
+                </select>
+              </Campo>
+              <Campo rotulo="Custo"><MoedaInput value={form.custo} onChange={(v) => setForm({ ...form, custo: v })} /></Campo>
+              <Campo rotulo="Preço de venda"><MoedaInput value={form.precoVenda} onChange={(v) => setForm({ ...form, precoVenda: v })} /></Campo>
               {(() => {
                 const custo = Number(form.custo) || 0;
                 const venda = Number(form.precoVenda) || 0;
@@ -220,6 +371,62 @@ function Estoque() {
             </div>
           )}
           <DialogFooter><Button onClick={() => void ajustar()}>Confirmar</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!bipar} onOpenChange={(v) => !v && setBipar(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Bipar código de barras</DialogTitle></DialogHeader>
+          {bipar && (
+            <div className="space-y-3">
+              <Campo rotulo="Pistola leitora (bipe agora)">
+                <Input
+                  autoFocus
+                  className="font-mono"
+                  placeholder="Aguardando leitura…"
+                  value={bipar.leitura}
+                  onChange={(e) => setBipar({ ...bipar, leitura: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      aplicarCodigo(bipar.leitura);
+                    }
+                  }}
+                />
+              </Campo>
+              <Button type="button" variant="secondary" className="w-full" onClick={() => setBipar({ ...bipar, camera: true })}>
+                <Camera className="mr-2 h-4 w-4" />Usar câmera do celular
+              </Button>
+            </div>
+          )}
+          <DialogFooter>
+            <Button disabled={!bipar?.leitura.trim()} onClick={() => bipar && aplicarCodigo(bipar.leitura)}>Usar este código</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <ScannerCamera
+        aberto={!!bipar?.camera}
+        onFechar={() => setBipar((b) => (b ? { ...b, camera: false } : b))}
+        onCodigo={onCodigoCamera}
+      />
+      <Dialog open={!!impMov} onOpenChange={(v) => !v && setImpMov(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Imprimir movimentações</DialogTitle></DialogHeader>
+          {impMov && (
+            <div className="space-y-3">
+              <Campo rotulo="Período">
+                <select className={SEL} value={impMov.periodo} onChange={(e) => setImpMov({ ...impMov, periodo: e.target.value as PeriodoId })}>
+                  {PERIODOS.map((p) => <option key={p.id} value={p.id}>{p.rotulo}</option>)}
+                </select>
+              </Campo>
+              {impMov.periodo === "intervalo" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <Campo rotulo="De"><Input type="date" value={impMov.de} onChange={(e) => setImpMov({ ...impMov, de: e.target.value })} /></Campo>
+                  <Campo rotulo="Até"><Input type="date" value={impMov.ate} onChange={(e) => setImpMov({ ...impMov, ate: e.target.value })} /></Campo>
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter><Button onClick={imprimirMov}><Printer className="mr-1.5 h-4 w-4" />Imprimir</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
