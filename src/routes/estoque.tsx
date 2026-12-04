@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Pencil, Plus, SlidersHorizontal } from "lucide-react";
+import { Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -56,6 +56,20 @@ function Estoque() {
       toast.success("Estoque ajustado");
       setAjuste(null);
     } catch (e) { toast.error(erroMsg(e)); }
+  }
+  async function excluir(p: Produto | { id?: string; nome: string }) {
+    if (!p.id) return;
+    if (!confirm(`Tem certeza que deseja excluir o produto "${p.nome}" do estoque?`)) return;
+    try {
+      await gravar({
+        autor,
+        remocoes: [{ colecao: "produtos", id: p.id, detalhe: `Produto ${p.nome} excluído do estoque` }],
+      });
+      toast.success("Produto excluído com sucesso");
+      if (form?.id === p.id) setForm(null);
+    } catch (e) {
+      toast.error(erroMsg(e));
+    }
   }
   const set = (k: keyof typeof VAZIO) => (e: { target: { value: string } }) => setForm((f) => f && { ...f, [k]: e.target.value });
   return (
@@ -114,8 +128,13 @@ function Estoque() {
                 )}
               </td>
               <td className={`${TD} whitespace-nowrap text-right`}>
-                <Button size="icon" variant="ghost" onClick={() => setForm({ ...VAZIO, ...p, sku: p.sku ?? "", marca: p.marca ?? "", localizacao: p.localizacao ?? "", custo: String(p.custo), precoVenda: String(p.precoVenda), quantidade: String(p.quantidade), estoqueMinimo: String(p.estoqueMinimo) } as Form)}><Pencil className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" title="Editar produto" onClick={() => setForm({ ...VAZIO, ...p, sku: p.sku ?? "", marca: p.marca ?? "", localizacao: p.localizacao ?? "", custo: String(p.custo), precoVenda: String(p.precoVenda), quantidade: String(p.quantidade), estoqueMinimo: String(p.estoqueMinimo) } as Form)}><Pencil className="h-4 w-4" /></Button>
                 {pode("ajustar-estoque") && <Button size="icon" variant="ghost" title="Ajustar saldo" onClick={() => setAjuste({ p, delta: "", obs: "" })}><SlidersHorizontal className="h-4 w-4" /></Button>}
+                {pode("excluir") && (
+                  <Button size="icon" variant="ghost" title="Excluir produto" className="text-destructive hover:text-destructive" onClick={() => void excluir(p)}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
               </td>
             </tr>
           ))}
@@ -179,7 +198,15 @@ function Estoque() {
               <Campo rotulo="Localização" className="sm:col-span-2"><Input value={form.localizacao} onChange={set("localizacao")} /></Campo>
             </div>
           )}
-          <DialogFooter><Button onClick={() => void salvar()}>Salvar</Button></DialogFooter>
+          <DialogFooter className="flex items-center justify-between sm:justify-between w-full">
+            {form?.id && pode("excluir") ? (
+              <Button type="button" variant="destructive" onClick={() => void excluir(form)}>
+                <Trash2 className="mr-1.5 h-4 w-4" />
+                Excluir produto
+              </Button>
+            ) : <span />}
+            <Button onClick={() => void salvar()}>Salvar</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
       <Dialog open={!!ajuste} onOpenChange={(v) => !v && setAjuste(null)}>
