@@ -95,6 +95,17 @@ service cloud.firestore {
           && h == anterior.concat([h[h.size() - 1]])
           && ultimoPagamentoValido(d, a)));
     }
+    // Proprietária zera os pagamentos e reabre o lançamento (Pago -> Em aberto)
+    function reaberturaDona() {
+      let d = request.resource.data;
+      let a = resource.data;
+      return ehDona()
+        && d.get('pagamentos', []).size() == 0
+        && valorPago(d) == 0
+        && d.get('pagoEm', '') == ''
+        && d.valor == a.valor
+        && d.tipo == a.tipo;
+    }
     function lancamentoValido() {
       let d = request.resource.data;
       return d.get('tipo', null) in ['receber', 'pagar']
@@ -153,7 +164,8 @@ service cloud.firestore {
     match /movimentos/{id} {
       allow read: if usuarioAtivo();
       allow create: if usuarioAtivo() && movimentoValido();
-      allow update, delete: if false;          // histórico imutável (erros se corrigem por estorno)
+      allow update: if false;
+      allow delete: if ehDona();               // exclusão definitiva de movimentação de teste/erro
     }
 
     match /produtos/{id} {
@@ -169,8 +181,8 @@ service cloud.firestore {
         && request.resource.data.get('pagamentos', []).size() == 0;
       allow update: if usuarioAtivo() && lancamentoValido() && carimboOk()
         && request.resource.data.get('origemLancamento', 'empresa') == 'empresa'
-        && historicoPagamentoValido();
-      allow delete: if ehDona() && resource.data.get('origem', 'manual') == 'manual' && valorPago(resource.data) == 0;
+        && (historicoPagamentoValido() || reaberturaDona());
+      allow delete: if ehDona();
     }
 
     match /lancamentosPessoais/{id} {
@@ -180,8 +192,8 @@ service cloud.firestore {
         && request.resource.data.get('pagamentos', []).size() == 0;
       allow update: if ehDona() && lancamentoValido() && carimboOk()
         && request.resource.data.get('origemLancamento', '') == 'pessoal'
-        && historicoPagamentoValido();
-      allow delete: if ehDona() && resource.data.get('origem', 'manual') == 'manual' && valorPago(resource.data) == 0;
+        && (historicoPagamentoValido() || reaberturaDona());
+      allow delete: if ehDona();
     }
 
     // Demais coleções (clientes, veículos, OS, vendas, compras...): só usuário ativo

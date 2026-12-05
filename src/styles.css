@@ -184,11 +184,19 @@
 }
 
 @media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+  }
   body * {
     visibility: hidden;
   }
   .area-impressao,
-  .area-impressao * {
+  .area-impressao *,
+  .folha-a4,
+  .folha-a4 * {
     visibility: visible;
   }
   .area-impressao {
@@ -196,6 +204,17 @@
     inset: 0;
     background: white;
     color: black;
+  }
+  .folha-a4 {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    margin: 0 !important;
+    background: white;
+    color: black;
+  }
+  .folha-a4 img {
+    break-inside: avoid;
   }
   .nao-imprimir {
     display: none !important;

@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, FileText, MessageCircle, PackageMinus, Plus, Printer, Trash2, Wallet } from "lucide-react";
+import { ArrowLeft, ClipboardList, FileText, MessageCircle, PackageMinus, Plus, Printer, Trash2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,20 +9,23 @@ import { Campo, PageHeader, SEL, StatusBadge, erroMsg } from "@/components/app/k
 import { gravar, novoId, proximoNumero, useColecao } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
 import { meta } from "@/lib/meta";
-import { brl, centavos, dataHoraBR, hojeISO, linkWhatsApp, somaItens, totalItem } from "@/lib/calc";
+import { brl, centavos, dataBR, dataHoraBR, hojeISO, linkWhatsApp, somaItens, totalItem } from "@/lib/calc";
 import { DocumentoOS } from "@/components/app/DocumentoOS";
+import { FichaOficina } from "@/components/app/FichaOficina";
 import { FotosVistoria } from "@/components/app/FotosVistoria";
 import {
   estadosChecklist,
   formasPagamento,
   itensChecklist,
   opcoesGarantia,
+  opcoesValidade,
   statusOrcamento,
   statusOS,
   type Checklist,
   type Cliente,
   type FormaPagamento,
   type ItemOS,
+  type Lancamento,
   type OrdemServico,
   type Produto,
   type Veiculo,
@@ -37,7 +40,7 @@ export const Route = createFileRoute("/os/$id")({
 
 type O = Omit<OrdemServico, "id"> & { id: string };
 const checkVazio = (): Checklist => ({ itens: {}, combustivel: "1/2", km: 0, tensaoBateria: "", pertences: "", observacoes: "", responsavel: "", dataHora: "", fotos: [] });
-const novaOrdem = (id: string): O => ({ id: novoId(), numero: "", tipo: id === "nova-os" ? "os" : "orcamento", clienteId: "", veiculoId: "", status: "Aberta", situacaoOrcamento: "Pendente", emissao: new Date().toISOString(), previsao: "", validadeDias: 7, servicoSolicitado: "", observacoes: "", garantia: "3 meses", garantiaDias: 90, tecnico: "", itens: [], descontoGeral: 0, orcamentoOrigemId: "", pago: false, checklistEntrada: checkVazio() });
+const novaOrdem = (id: string): O => ({ id: novoId(), numero: "", tipo: id === "nova-os" ? "os" : "orcamento", clienteId: "", veiculoId: "", status: "Aberta", situacaoOrcamento: "Pendente", emissao: new Date().toISOString(), previsao: "", validadeDias: 30, validade: "30 dias", servicoSolicitado: "", observacoes: "", garantia: "3 meses", garantiaDias: 90, tecnico: "", itens: [], descontoGeral: 0, orcamentoOrigemId: "", pago: false, checklistEntrada: checkVazio() });
 
 const ABAS = [
   { id: "dados", rotulo: "Dados" },
@@ -51,11 +54,12 @@ function Editor() {
   const { id } = Route.useParams();
   const nav = useNavigate();
   const { t } = Route.useSearch();
-  const { autor } = useAuth();
+  const { autor, usuario } = useAuth();
   const { dados: ordens, carregando } = useColecao<OrdemServico>("ordens");
   const { dados: clientes } = useColecao<Cliente>("clientes");
   const { dados: veiculos } = useColecao<Veiculo>("veiculos");
   const { dados: produtos } = useColecao<Produto>("produtos");
+  const { dados: lancamentos } = useColecao<Lancamento>("lancamentos", usuario?.perfil === "proprietaria");
   const novo = id === "nova-os" || id === "novo-orcamento";
   const [o, setO] = useState<O | null>(() => (novo ? novaOrdem(id) : null));
   const carregadoIdRef = useRef<string | null>(null);
@@ -64,18 +68,18 @@ function Editor() {
   const [aba, setAba] = useState<Aba>("dados");
   const [novoServicoItem, setNovoServicoItem] = useState("");
 
-  const SUGESTOES_SERVICO = [
-    "Insulfilme profissional",
-    "Cadastrar controle",
-    "Som desligado / Sem som",
-    "Câmera de ré",
-    "Sensor de estacionamento",
-    "Módulo e subwoofer",
-    "Alto-falante com ruído",
-    "Alarme / Trava elétrica",
-    "Envelopamento",
-    "Revisão elétrica geral",
-  ];
+  const [fichaAtiva, setFichaAtiva] = useState(false);
+
+  useEffect(() => {
+    if (!fichaAtiva) return;
+    const limpar = () => setFichaAtiva(false);
+    window.addEventListener("afterprint", limpar, { once: true });
+    const t = window.setTimeout(() => window.print(), 150);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("afterprint", limpar);
+    };
+  }, [fichaAtiva]);
 
   function adicionarItemServico(texto: string) {
     const limpo = texto.trim();
@@ -91,9 +95,19 @@ function Editor() {
     const tituloAntigo = document.title;
     const identificador = `${isOS ? "OS" : "Orcamento"}_${o?.numero || "novo"}${veiculo?.placa ? `_${veiculo.placa}` : ""}`;
     document.title = `Vistoria_${identificador}`;
+    window.addEventListener("afterprint", () => { document.title = tituloAntigo; }, { once: true });
     setTimeout(() => {
-      window.print();
-      document.title = tituloAntigo;
+      const imagens = Array.from(document.querySelectorAll<HTMLImageElement>(".folha-a4 img"));
+      void Promise.all(
+        imagens.map((img) =>
+          img.complete
+            ? Promise.resolve()
+            : new Promise<void>((resolve) => {
+                img.onload = () => resolve();
+                img.onerror = () => resolve();
+              }),
+        ),
+      ).then(() => window.print());
     }, 150);
   }
 
@@ -122,7 +136,7 @@ function Editor() {
   const total = centavos(subtotal - o.descontoGeral);
   const cliente = clientes.find((c) => c.id === o.clienteId);
   const veiculo = veiculos.find((v) => v.id === o.veiculoId);
-  const veic = veiculo ? ` ${veiculo.modelo}${veiculo.placa ? ` (${veiculo.placa})` : ""}` : "";
+  const veic = veiculo ? ` ${[veiculo.marca, veiculo.modelo].filter(Boolean).join(" ")}${veiculo.placa ? ` (${veiculo.placa})` : ""}`.trimEnd() : "";
   const mensagemZap = !cliente ? "" : !isOS
     ? `Olá ${cliente.nome}! Adriano Auto Som. Segue o orçamento ${o.numero} para o seu veículo${veic}. Total: ${brl(total)}. Podemos aprovar o serviço?`
     : o.status === "Pronta"
@@ -188,6 +202,30 @@ function Editor() {
       setO(null);
     } catch (e) { toast.error(erroMsg(e)); }
   }
+  const ehProprietaria = usuario?.perfil === "proprietaria";
+  async function excluirOrdem() {
+    if (!o || !salvo || !ehProprietaria) return;
+    const baixadas = o.itens.filter((i) => i.tipo === "produto" && i.produtoId && i.baixado && produtos.some((p) => p.id === i.produtoId));
+    const financeiros = lancamentos.filter((l) => l.origem === "os" && l.referenciaId === o.id);
+    const aviso = [
+      `Excluir ${isOS ? "a OS" : "o orçamento"} ${o.numero}? Isso não pode ser desfeito.`,
+      baixadas.length ? `${baixadas.length} peça(s) baixada(s) voltam para o estoque.` : "",
+      financeiros.length ? `${financeiros.length} lançamento(s) financeiro(s) vinculado(s) serão excluídos.` : "",
+    ].filter(Boolean).join("\n\n");
+    if (!confirm(aviso)) return;
+    try {
+      await gravar({
+        autor,
+        remocoes: [
+          { colecao: "ordens" as const, id: o.id, detalhe: `${isOS ? "OS" : "Orçamento"} ${o.numero} excluído` },
+          ...financeiros.map((l) => ({ colecao: "lancamentos" as const, id: l.id, detalhe: `Lançamento da ${o.numero} excluído` })),
+        ],
+        movimentos: baixadas.map((i) => ({ produtoId: i.produtoId, delta: Math.round(i.quantidade), origem: "estorno" as const, referenciaId: o.id, observacao: `Exclusão da ${o.numero}` })),
+      });
+      toast.success(`${o.numero} excluído`);
+      void nav({ to: isOS ? "/os" : "/orcamentos" });
+    } catch (e) { toast.error(erroMsg(e)); }
+  }
   function addProduto() {
     const p = produtos.find((x) => x.id === prodSel);
     if (!p || !o) return;
@@ -203,6 +241,7 @@ function Editor() {
         <Link to={isOS ? "/os" : "/orcamentos"} className="mb-2 inline-flex items-center text-sm text-muted-foreground"><ArrowLeft className="mr-1 h-4 w-4" />Voltar</Link>
         <PageHeader titulo={`${isOS ? "OS" : "Orçamento"} ${o.numero || "(nova)"}`} descricao={salvo ? `Criada por ${salvo.criadoPorNome} em ${dataHoraBR(salvo.criadoEm)} · alterada por ${salvo.atualizadoPorNome} em ${dataHoraBR(salvo.atualizadoEm)}` : "Ainda não salva"} acoes={<>
           <Button variant="secondary" onClick={() => window.print()}><Printer className="mr-1 h-4 w-4" />Imprimir</Button>
+          <Button variant="secondary" onClick={() => setFichaAtiva(true)}><ClipboardList className="mr-1 h-4 w-4" />Ficha da Oficina</Button>
           <Button variant="secondary" onClick={baixarVistoriaPDF}><FileText className="mr-1 h-4 w-4" />Vistoria PDF</Button>
           {linkZap ? (
             <Button asChild variant="secondary"><a href={linkZap} target="_blank" rel="noopener noreferrer"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
@@ -210,6 +249,7 @@ function Editor() {
             <Button variant="secondary" disabled title={salvo ? "Cliente sem telefone válido" : "Salve antes de enviar"}><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>
           )}
           {!isOS && salvo && o.situacaoOrcamento !== "Convertido" && <Button variant="secondary" onClick={() => void converter()}>Converter em OS</Button>}
+          {ehProprietaria && salvo && <Button variant="destructive" onClick={() => void excluirOrdem()}><Trash2 className="mr-1 h-4 w-4" />Excluir</Button>}
           <Button onClick={() => void salvar()}>Salvar</Button>
         </>} />
       </div>
@@ -230,7 +270,7 @@ function Editor() {
       <div className={`${painel("dados")} space-y-5`}>
       <section className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
         <Campo rotulo="Cliente"><select className={SEL} value={o.clienteId} onChange={(e) => up({ clienteId: e.target.value, veiculoId: "" })}><option value="">Selecione…</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Campo>
-        <Campo rotulo="Veículo"><select className={SEL} value={o.veiculoId} onChange={(e) => up({ veiculoId: e.target.value })}><option value="">{isOS ? "Selecione…" : "(opcional)"}</option>{veiculos.filter((v) => v.clienteId === o.clienteId).map((v) => <option key={v.id} value={v.id}>{v.placa ? `${v.placa} · ` : ""}{v.modelo}</option>)}</select></Campo>
+        <Campo rotulo="Veículo"><select className={SEL} value={o.veiculoId} onChange={(e) => up({ veiculoId: e.target.value })}><option value="">{isOS ? "Selecione…" : "(opcional)"}</option>{veiculos.filter((v) => v.clienteId === o.clienteId).map((v) => <option key={v.id} value={v.id}>{v.placa ? `${v.placa} · ` : ""}{[v.marca, v.modelo].filter(Boolean).join(" ") || "Sem modelo"}</option>)}</select></Campo>
         {isOS ? (
           <Campo rotulo="Status"><select className={SEL} value={o.status} onChange={(e) => up({ status: e.target.value as O["status"] })}>{statusOS.map((s) => <option key={s}>{s}</option>)}</select></Campo>
         ) : (
@@ -245,12 +285,15 @@ function Editor() {
             </select>
           </Campo>
         ) : (
-          <Campo rotulo="Validade (dias)">
-            <Input type="number" value={o.validadeDias} onChange={(e) => up({ validadeDias: Number(e.target.value) })} />
+          <Campo rotulo="Validade do orçamento">
+            <select className={SEL} value={o.validade ?? ""} onChange={(e) => up({ validade: e.target.value })}>
+              {!o.validade && <option value="">{o.validadeDias} dias (atual)</option>}
+              {opcoesValidade.map((v) => <option key={v} value={v}>{v}</option>)}
+            </select>
           </Campo>
         )}
         <div className="space-y-2 sm:col-span-2">
-          <label className="text-sm font-medium">Serviço solicitado (clique nos atalhos ou digite e aperte Enter)</label>
+          <label className="text-sm font-medium">Serviço solicitado (digite e aperte Enter para adicionar)</label>
           <div className="flex gap-2">
             <Input
               placeholder="Ex: cadastrar controle, insulfilme G20... (aperte Enter)"
@@ -271,18 +314,6 @@ function Editor() {
             >
               + Adicionar
             </Button>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {SUGESTOES_SERVICO.map((sug) => (
-              <button
-                key={sug}
-                type="button"
-                onClick={() => adicionarItemServico(sug)}
-                className="rounded-md border bg-muted/60 px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-primary/20 hover:text-foreground"
-              >
-                + {sug}
-              </button>
-            ))}
           </div>
           <Textarea
             rows={4}
@@ -366,9 +397,17 @@ function Editor() {
       )}
       </div>
 
-      <div className={abaAtiva === "documento" ? "" : "hidden print:block"}>
+      <div className={fichaAtiva ? "hidden" : abaAtiva === "documento" ? "" : "hidden print:block"}>
         <DocumentoOS o={o} cliente={cliente} veiculo={veiculo} ck={ck} total={total} />
       </div>
+      {fichaAtiva && (
+        <FichaOficina
+          cliente={cliente}
+          veiculo={veiculo}
+          data={dataBR(o.emissao.length === 10 ? `${o.emissao}T12:00:00` : o.emissao)}
+          servicoSolicitado={o.servicoSolicitado}
+        />
+      )}
     </div>
   );
 }

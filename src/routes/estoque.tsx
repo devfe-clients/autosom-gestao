@@ -67,7 +67,9 @@ function MoedaInput({ value, onChange }: { value: string; onChange: (v: string) 
 }
 
 function Estoque() {
-  const { autor, pode } = useAuth();
+  const { autor, pode, usuario } = useAuth();
+  const ehProprietaria = usuario?.perfil === "proprietaria";
+  const colunaAcoes = pode("ajustar-estoque") || ehProprietaria;
   const { dados } = useColecao<Produto>("produtos");
   const { dados: movs } = useColecao<Movimento>("movimentos");
   const { dados: fornecedores } = useColecao<Fornecedor>("fornecedores");
@@ -157,6 +159,29 @@ function Estoque() {
         }],
       });
       toast.success("Movimentação estornada");
+    } catch (e) {
+      toast.error(erroMsg(e));
+    }
+  }
+  async function excluirMovimento(m: Movimento) {
+    if (!ehProprietaria) return;
+    const prod = dados.find((p) => p.id === m.produtoId);
+    const novoSaldo = prod ? prod.quantidade - m.delta : 0;
+    if (prod && novoSaldo < 0) return void toast.error(`Não dá para excluir: o saldo de "${prod.nome}" ficaria negativo (${novoSaldo}).`);
+    const sinal = m.delta > 0 ? "+" : "";
+    const efeito = prod
+      ? `O saldo de "${prod.nome}" vai de ${prod.quantidade} para ${novoSaldo}.`
+      : "O produto não existe mais; só a movimentação será removida.";
+    if (!confirm(`Excluir DEFINITIVAMENTE a movimentação (${sinal}${m.delta})?\n\n${efeito}\nEla some do histórico e não pode ser recuperada.`)) return;
+    try {
+      await gravar({
+        autor,
+        ...(prod
+          ? { escritas: [{ colecao: "produtos" as const, registro: { ...prod, quantidade: novoSaldo }, detalhe: `Saldo ajustado por exclusão de movimentação (${sinal}${m.delta})` }] }
+          : {}),
+        remocoes: [{ colecao: "movimentos" as const, id: m.id, detalhe: `Movimentação de ${m.produtoNome} excluída (${m.origem})` }],
+      });
+      toast.success("Movimentação excluída e saldo ajustado");
     } catch (e) {
       toast.error(erroMsg(e));
     }
@@ -260,7 +285,7 @@ function Estoque() {
             <Printer className="mr-1.5 h-4 w-4" />Imprimir movimentações
           </Button>
         </div>
-        <Tabela cab={["Data", "Produto", "Tipo", "Qtd", "Saldo", "Origem / Motivo", "Por", ...(pode("ajustar-estoque") ? [""] : [])]}>
+        <Tabela cab={["Data", "Produto", "Tipo", "Qtd", "Saldo", "Origem / Motivo", "Por", ...(colunaAcoes ? [""] : [])]}>
           {[...movs].sort((a, b) => b.criadoEm!.localeCompare(a.criadoEm!)).slice(0, 30).map((m) => {
             const origem = origemMovimento(m);
             return (
@@ -276,11 +301,16 @@ function Estoque() {
                   {estornados.has(m.id) && <div className="text-xs font-medium text-warning">Estornado</div>}
                 </td>
                 <td className={TD}>{m.criadoPorNome}</td>
-                {pode("ajustar-estoque") && (
+                {colunaAcoes && (
                   <td className={`${TD} whitespace-nowrap text-right`}>
-                    {(m.origem === "ajuste" || m.origem === "bipagem") && !estornados.has(m.id) && (
+                    {pode("ajustar-estoque") && (m.origem === "ajuste" || m.origem === "bipagem") && !estornados.has(m.id) && (
                       <Button size="icon" variant="ghost" title="Estornar movimentação" onClick={() => void estornar(m)}>
                         <Undo2 className="h-4 w-4" />
+                      </Button>
+                    )}
+                    {ehProprietaria && (
+                      <Button size="icon" variant="ghost" title="Excluir movimentação definitivamente" className="text-destructive hover:text-destructive" onClick={() => void excluirMovimento(m)}>
+                        <Trash2 className="h-4 w-4" />
                       </Button>
                     )}
                   </td>

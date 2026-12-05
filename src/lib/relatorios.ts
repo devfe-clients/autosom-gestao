@@ -68,7 +68,7 @@ export function itensComerciais(ordens: OrdemServico[], vendas: Venda[]): ItemRe
       quantidade: i.quantidade,
       receita: valores[index] ?? 0,
       custo: centavos(i.quantidade * i.custoUnitario),
-      clienteId: "",
+      clienteId: v.clienteId ?? "",
       clienteNome: v.clienteNome,
       tecnico: v.criadoPorNome ?? "",
     }));

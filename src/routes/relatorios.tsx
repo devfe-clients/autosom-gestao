@@ -139,7 +139,7 @@ function RelatorioConta({ conta }: { conta: Conta }) {
       dentro(v.data) &&
       (forma === "todas" || v.formaPagamento === forma) &&
       (tecnico === "todos" || v.criadoPorNome === tecnico) &&
-      clienteId === "todos",
+      (clienteId === "todos" || v.clienteId === clienteId),
   );
   const itens = itensComerciais(origem === "pdv" ? [] : os, origem === "os" ? [] : vs).filter(
     (i) =>
@@ -170,6 +170,16 @@ function RelatorioConta({ conta }: { conta: Conta }) {
     .filter((p) => p.lancamento.tipo === "receber")
     .reduce((s, p) => s + p.valor, 0);
   const pagos = mov.filter((p) => p.lancamento.tipo === "pagar").reduce((s, p) => s + p.valor, 0);
+  // Projeção: todo saldo pendente (em aberto + parcial + vencido), sem filtro de período/forma/data de referência
+  const pendentes = financeiros.filter((l) => restante(l) > 0);
+  const somaPendente = (t: "receber" | "pagar", situacaoAlvo?: string) =>
+    pendentes
+      .filter((l) => l.tipo === t && (!situacaoAlvo || statusFinanceiro(l, hojeISO()) === situacaoAlvo))
+      .reduce((s, l) => s + restante(l), 0);
+  const pendReceber = somaPendente("receber");
+  const pendPagar = somaPendente("pagar");
+  const detalhePendente = (t: "receber" | "pagar") =>
+    `Em aberto ${brl(somaPendente(t, "Em aberto"))} · Parcial ${brl(somaPendente(t, "Parcial"))} · Vencido ${brl(somaPendente(t, "Vencido"))}`;
   const receitaItens = itens.reduce((s, i) => s + i.receita, 0);
   const custoItens = itens.reduce((s, i) => s + i.custo, 0);
   let cab: string[] = [];
@@ -774,6 +784,21 @@ function RelatorioConta({ conta }: { conta: Conta }) {
             )}
           </div>
         )}
+        {aba === "financeiro" && (
+          <section className="space-y-2">
+            <h2 className="font-bold">Projeção · saldos pendentes (em aberto, parciais e vencidos)</h2>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Stat rotulo="A receber · projetado" valor={brl(pendReceber)} detalhe={detalhePendente("receber")} tom="ok" />
+              <Stat rotulo="A pagar · projetado" valor={brl(pendPagar)} detalhe={detalhePendente("pagar")} tom="alerta" />
+              <Stat
+                rotulo="Resultado projetado"
+                valor={brl(pendReceber - pendPagar)}
+                detalhe="A receber menos a pagar, sem filtro de período"
+                tom={pendReceber >= pendPagar ? "ok" : "perigo"}
+              />
+            </div>
+          </section>
+        )}
         {aba === "caixa" && grafico.length > 0 && (
           <section>
             <h2 className="mb-3 font-bold">Entradas e saídas por mês</h2>
@@ -932,6 +957,12 @@ function RelatorioConta({ conta }: { conta: Conta }) {
           {produtoId === "todos" ? "Todos" : produtos.find((p) => p.id === produtoId)?.nome} ·
           Referência: {baseData}
         </p>
+        {aba === "financeiro" && (
+          <p>
+            Projeção (saldos pendentes): a receber {brl(pendReceber)} · a pagar {brl(pendPagar)} · resultado{" "}
+            {brl(pendReceber - pendPagar)}
+          </p>
+        )}
         <table>
           <thead>
             <tr>
@@ -960,7 +991,7 @@ function RelatorioConta({ conta }: { conta: Conta }) {
             {detalhe?.detalhe.map(([k, v], i) => (
               <div key={i} className="border-b pb-2">
                 <dt className="text-xs text-muted-foreground">{k}</dt>
-                <dd className="break-words text-sm">{v}</dd>
+                <dd className="wrap-break-word text-sm">{v}</dd>
               </div>
             ))}
           </dl>

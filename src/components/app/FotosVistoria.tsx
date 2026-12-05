@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Camera, Trash2 } from "lucide-react";
+import { Camera, Images, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -28,6 +28,7 @@ export function FotosVistoria({ osId, fotos, onAdicionar, onRemover }: {
   const [enviando, setEnviando] = useState(false);
   const [aberta, setAberta] = useState<string | null>(null);
   const entrada = useRef<HTMLInputElement>(null);
+  const entradaCamera = useRef<HTMLInputElement>(null);
   if (!fotosHabilitadas && fotos.length === 0) return null;
 
   async function adicionar(lista: FileList | null) {
@@ -43,17 +44,22 @@ export function FotosVistoria({ osId, fotos, onAdicionar, onRemover }: {
     } finally {
       setEnviando(false);
       if (entrada.current) entrada.current.value = "";
+      if (entradaCamera.current) entradaCamera.current.value = "";
     }
     if (novas.length) onAdicionar(novas);
   }
 
   return (
     <div className="mt-4 space-y-2">
-      <div className="nao-imprimir flex items-center gap-3">
-        <h3 className="text-sm font-semibold">Fotos da vistoria ({fotos.length}/{MAX_FOTOS})</h3>
+      <div className="nao-imprimir flex flex-wrap items-center gap-2">
+        <h3 className="mr-1 text-sm font-semibold">Fotos da vistoria ({fotos.length}/{MAX_FOTOS})</h3>
+        <input ref={entradaCamera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => void adicionar(e.target.files)} />
         <input ref={entrada} type="file" accept="image/*" multiple className="hidden" onChange={(e) => void adicionar(e.target.files)} />
+        <Button type="button" size="sm" disabled={enviando || !fotosHabilitadas || fotos.length >= MAX_FOTOS} onClick={() => entradaCamera.current?.click()}>
+          <Camera className="mr-1 h-4 w-4" />{enviando ? "Enviando…" : "Tirar foto"}
+        </Button>
         <Button type="button" size="sm" variant="secondary" disabled={enviando || !fotosHabilitadas || fotos.length >= MAX_FOTOS} onClick={() => entrada.current?.click()}>
-          <Camera className="mr-1 h-4 w-4" />{enviando ? "Enviando…" : "Adicionar fotos"}
+          <Images className="mr-1 h-4 w-4" />Galeria
         </Button>
       </div>
       {fotos.length > 0 && (

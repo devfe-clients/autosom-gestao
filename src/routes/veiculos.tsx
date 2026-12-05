@@ -36,10 +36,20 @@ function Veiculos() {
     } catch (e) { toast.error(erroMsg(e)); }
   }
   async function excluir(v: Veiculo) {
-    if (ordens.some((o) => o.veiculoId === v.id)) return void toast.error("Veículo possui OS vinculadas.");
-    if (!confirm(`Excluir ${v.placa || `${v.marca} ${v.modelo}`}?`)) return;
-    try { await gravar({ autor, remocoes: [{ colecao: "veiculos", id: v.id, detalhe: `Veículo ${v.placa || v.modelo} excluído` }] }); }
-    catch (e) { toast.error(erroMsg(e)); }
+    const nome = v.placa || [v.marca, v.modelo].filter(Boolean).join(" ") || "este veículo";
+    const vinculadas = ordens.filter((o) => o.veiculoId === v.id);
+    const ativas = vinculadas.filter((o) =>
+      o.tipo === "os"
+        ? o.status !== "Entregue" && o.status !== "Cancelada"
+        : o.situacaoOrcamento === "Pendente" || o.situacaoOrcamento === "Aprovado",
+    );
+    if (ativas.length) return void toast.error(`Veículo possui OS/orçamento ativo: ${ativas.map((o) => o.numero).join(", ")}. Finalize ou exclua antes.`);
+    const aviso = vinculadas.length ? `\n\n${vinculadas.length} OS/orçamento(s) antigo(s) continuam no sistema, mas ficam sem veículo.` : "";
+    if (!confirm(`Excluir ${nome}?${aviso}`)) return;
+    try {
+      await gravar({ autor, remocoes: [{ colecao: "veiculos", id: v.id, detalhe: `Veículo ${nome} excluído` }] });
+      toast.success("Veículo excluído");
+    } catch (e) { toast.error(erroMsg(e)); }
   }
   const set = (k: keyof typeof VAZIO) => (e: { target: { value: string } }) => setForm((f) => f && { ...f, [k]: e.target.value });
   return (
@@ -76,8 +86,8 @@ function Veiculos() {
               </Campo>
               <Campo rotulo="Placa (opcional)"><Input value={form.placa} onChange={set("placa")} className="font-mono uppercase" placeholder="ABC1234 ou ABC1D23" /></Campo>
               <Campo rotulo="Ano"><Input type="number" value={form.ano} onChange={set("ano")} /></Campo>
-              <Campo rotulo="Marca"><Input value={form.marca} onChange={set("marca")} /></Campo>
-              <Campo rotulo="Modelo"><Input value={form.modelo} onChange={set("modelo")} /></Campo>
+              <Campo rotulo="Marca (opcional)"><Input value={form.marca} onChange={set("marca")} /></Campo>
+              <Campo rotulo="Modelo (opcional)"><Input value={form.modelo} onChange={set("modelo")} /></Campo>
               <Campo rotulo="Cor"><Input value={form.cor} onChange={set("cor")} /></Campo>
               <Campo rotulo="Observações"><Input value={form.observacoes} onChange={set("observacoes")} /></Campo>
             </div>

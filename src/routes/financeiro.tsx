@@ -11,6 +11,7 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Undo2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -100,7 +101,10 @@ function Financeiro() {
   );
 }
 function Contas({ conta }: { conta: Conta }) {
-  const { autor, pode } = useAuth();
+  const { autor, pode, usuario } = useAuth();
+  const ehProprietaria = usuario?.perfil === "proprietaria";
+  const podeExcluir = (l: Lancamento) =>
+    ehProprietaria || (pode("excluir") && l.origem === "manual" && pago(l) === 0);
   const colecao: ColecaoNome = conta === "pessoal" ? "lancamentosPessoais" : "lancamentos";
   const { dados, carregando } = useColecao<Lancamento>(colecao);
   const { dados: clientes } = useColecao<Cliente>("clientes", conta === "empresa");
@@ -117,7 +121,7 @@ function Contas({ conta }: { conta: Conta }) {
   const [form, setForm] = useState<Formulario | null>(null);
   const [editando, setEditando] = useState<Lancamento | null>(null);
   const [acao, setAcao] = useState<{
-    tipo: "pagar" | "remarcar" | "excluir";
+    tipo: "pagar" | "remarcar" | "excluir" | "reabrir";
     itens: Lancamento[];
   } | null>(null);
   const [historico, setHistorico] = useState<Lancamento | null>(null);
@@ -186,7 +190,7 @@ function Contas({ conta }: { conta: Conta }) {
       referenciaId: l.referenciaId,
     });
   }
-  function abrir(tipoAcao: "pagar" | "remarcar" | "excluir", itens: Lancamento[]) {
+  function abrir(tipoAcao: "pagar" | "remarcar" | "excluir" | "reabrir", itens: Lancamento[]) {
     const primeiro = itens[0];
     if (!primeiro) return;
     setAcao({ tipo: tipoAcao, itens });
@@ -231,14 +235,25 @@ function Contas({ conta }: { conta: Conta }) {
     try {
       if (acao.itens.length > 10) throw new Error("Selecione até 10 lançamentos por operação.");
       if (acao.tipo === "excluir") {
-        if (!pode("excluir") || acao.itens.some((l) => pago(l) > 0 || l.origem !== "manual"))
-          throw new Error("Só lançamentos manuais sem pagamentos podem ser excluídos.");
+        if (!acao.itens.every(podeExcluir))
+          throw new Error("Você não tem permissão para excluir este lançamento.");
         await gravar({
           autor,
           remocoes: acao.itens.map((l) => ({
             colecao,
             id: l.id,
             detalhe: `Exclusão: ${l.descricao}`,
+          })),
+        });
+      } else if (acao.tipo === "reabrir") {
+        if (!ehProprietaria) throw new Error("Somente a proprietária pode reabrir lançamentos.");
+        await gravar({
+          autor,
+          escritas: acao.itens.map((l) => ({
+            colecao,
+            registro: { ...l, valorPago: 0, pagamentos: [], pagoEm: "", dataUltimoPagamento: "", baixadoPor: "" },
+            acao: "alterar" as const,
+            detalhe: `Reaberto: ${l.descricao}`,
           })),
         });
       } else {
@@ -555,7 +570,18 @@ function Contas({ conta }: { conta: Conta }) {
                         </a>
                       </Button>
                     )}
-                    {pode("excluir") && l.origem === "manual" && pago(l) === 0 && (
+                    {ehProprietaria && pago(l) > 0 && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        title="Reabrir (voltar para em aberto)"
+                        aria-label={`Reabrir ${l.descricao}`}
+                        onClick={() => abrir("reabrir", [l])}
+                      >
+                        <Undo2 className="h-4 w-4" />
+                      </Button>
+                    )}
+                    {podeExcluir(l) && (
                       <Button
                         size="icon"
                         variant="ghost"
@@ -720,13 +746,25 @@ function Contas({ conta }: { conta: Conta }) {
                 ? "Registrar pagamento"
                 : acao?.tipo === "remarcar"
                   ? "Remarcar vencimento"
-                  : "Excluir lançamento?"}
+                  : acao?.tipo === "reabrir"
+                    ? "Reabrir lançamento?"
+                    : "Excluir lançamento?"}
             </DialogTitle>
           </DialogHeader>
           <p>
             {acao?.itens.length} lançamento(s) · Saldo{" "}
             {brl(acao?.itens.reduce((s, l) => s + restante(l), 0) ?? 0)}
           </p>
+          {acao?.tipo === "reabrir" && (
+            <p className="text-sm text-muted-foreground">
+              Todos os pagamentos registrados serão apagados e o lançamento volta para "Em aberto".
+            </p>
+          )}
+          {acao?.tipo === "excluir" && acao.itens.some((l) => l.origem !== "manual" || pago(l) > 0) && (
+            <p className="text-sm text-warning">
+              Este lançamento veio de uma venda/OS ou já tem pagamento. A venda/OS de origem não é alterada.
+            </p>
+          )}
           {acao?.tipo === "pagar" && (
             <>
               <Campo
@@ -759,7 +797,7 @@ function Contas({ conta }: { conta: Conta }) {
               </Campo>
             </>
           )}
-          {acao?.tipo !== "excluir" && (
+          {(acao?.tipo === "pagar" || acao?.tipo === "remarcar") && (
             <Campo rotulo={acao?.tipo === "pagar" ? "Data do pagamento" : "Novo vencimento"}>
               <Input
                 aria-label="Data da operação"

@@ -64,6 +64,10 @@ export const formasPagamento = [
 ] as const;
 export type FormaPagamento = (typeof formasPagamento)[number];
 
+// Só o PDV tem "A receber" (fiado). Fica separado para não aparecer em OS, compras e financeiro.
+export const formasPagamentoVenda = [...formasPagamento, "A receber"] as const;
+export type FormaPagamentoVenda = (typeof formasPagamentoVenda)[number];
+
 // ---------- Clientes / veículos ----------
 export const clienteSchema = z.object({
   ...base,
@@ -81,8 +85,8 @@ export const veiculoSchema = z.object({
   ...base,
   clienteId: z.string().min(1, "Selecione o cliente"),
   placa: placaSchema.default(""),
-  marca: z.string().trim().min(1, "Informe a marca").max(40),
-  modelo: z.string().trim().min(1, "Informe o modelo").max(80),
+  marca: z.string().trim().max(40).default(""),
+  modelo: z.string().trim().max(80).default(""),
   ano: z.coerce
     .number()
     .int()
@@ -232,6 +236,8 @@ export const opcoesGarantia = [
 ] as const;
 export type OpcaoGarantia = (typeof opcoesGarantia)[number];
 
+export const opcoesValidade = ["30 dias", "3 meses", "Enquanto durarem os estoques"] as const;
+
 export const ordemSchema = z
   .object({
     ...base,
@@ -244,6 +250,7 @@ export const ordemSchema = z
     emissao: z.string(),
     previsao: z.string().default(""),
     validadeDias: z.coerce.number().int().min(1).max(90).default(7),
+    validade: z.string().max(60).default(""),
     servicoSolicitado: z.string().max(2000).default(""),
     observacoes: z.string().max(2000).default(""),
     garantia: z.string().default("3 meses"),
@@ -270,6 +277,7 @@ export const itemVendaSchema = z.object({
   quantidade: z.number().int().positive(),
   valorUnitario: z.number().min(0),
   custoUnitario: z.number().min(0).default(0),
+  garantia: z.string().max(60).default("Sem garantia"),
 });
 export const vendaSchema = z
   .object({
@@ -279,9 +287,10 @@ export const vendaSchema = z
     subtotal: z.number().min(0),
     desconto: z.number().min(0),
     total: z.number().min(0),
-    formaPagamento: z.enum(formasPagamento),
+    formaPagamento: z.enum(formasPagamentoVenda),
     valorRecebido: z.number().min(0),
     troco: z.number().min(0),
+    clienteId: z.string().default(""),
     clienteNome: z.string().max(120).default(""),
     data: z.string(),
   })
@@ -295,6 +304,10 @@ export const vendaSchema = z
   .refine((v) => v.formaPagamento !== "Dinheiro" || v.valorRecebido + 0.001 >= v.total, {
     message: "Valor recebido menor que o total",
     path: ["valorRecebido"],
+  })
+  .refine((v) => v.formaPagamento !== "A receber" || v.clienteId.length > 0, {
+    message: "Venda a receber exige cliente cadastrado",
+    path: ["clienteId"],
   });
 export type Venda = z.infer<typeof vendaSchema>;
 

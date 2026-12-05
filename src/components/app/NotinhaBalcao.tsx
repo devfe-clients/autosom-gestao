@@ -1,0 +1,63 @@
+import { brl, dataHoraBR } from "@/lib/calc";
+import { useEmpresa } from "@/lib/empresa";
+import type { Venda } from "@/lib/schemas";
+
+export function NotinhaBalcao({ venda }: { venda: Venda | null }) {
+  const EMPRESA = useEmpresa();
+  if (!venda) return null;
+  const dinheiro = venda.formaPagamento === "Dinheiro";
+  return (
+    <div className="area-impressao hidden print:block">
+      <style>{`@page { size: auto; margin: 5mm; }`}</style>
+      <div className="mx-auto w-[74mm] p-1 font-mono text-[11px] leading-snug text-black">
+        <div className="border-b border-dashed border-black pb-2 text-center">
+          <p className="text-sm font-bold uppercase">{EMPRESA.nomeFantasia}</p>
+          <p>{EMPRESA.razaoSocial}</p>
+          <p>CNPJ {EMPRESA.cnpj}</p>
+          <p>{EMPRESA.endereco}</p>
+          <p>{EMPRESA.cidade}</p>
+          {EMPRESA.telefone && <p>Tel.: {EMPRESA.telefone}</p>}
+        </div>
+
+        <div className="border-b border-dashed border-black py-2">
+          <p className="text-center font-bold">NOTINHA DE BALCÃO</p>
+          <p>Nº {venda.numero}</p>
+          <p>Data: {dataHoraBR(venda.data)}</p>
+          {venda.clienteNome && <p>Cliente: {venda.clienteNome}</p>}
+          {venda.criadoPorNome && <p>Vendedor: {venda.criadoPorNome}</p>}
+        </div>
+
+        <div className="border-b border-dashed border-black py-2">
+          {venda.itens.map((i, idx) => (
+            <div key={`${i.produtoId}-${idx}`} className="mb-1.5 break-inside-avoid">
+              <p className="font-semibold">{i.descricao}</p>
+              <p className="text-[9px] leading-tight text-neutral-700">Garantia: {i.garantia || "Sem garantia"}</p>
+              <div className="flex justify-between">
+                <span>{i.quantidade} x {brl(i.valorUnitario)}</span>
+                <span>{brl(i.quantidade * i.valorUnitario)}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="space-y-0.5 py-2">
+          <div className="flex justify-between"><span>Subtotal</span><span>{brl(venda.subtotal)}</span></div>
+          {venda.desconto > 0 && <div className="flex justify-between"><span>Desconto</span><span>- {brl(venda.desconto)}</span></div>}
+          <div className="flex justify-between text-sm font-bold"><span>TOTAL</span><span>{brl(venda.total)}</span></div>
+          <div className="flex justify-between"><span>Pagamento</span><span>{venda.formaPagamento}</span></div>
+          {dinheiro && (
+            <>
+              <div className="flex justify-between"><span>Recebido</span><span>{brl(venda.valorRecebido)}</span></div>
+              <div className="flex justify-between"><span>Troco</span><span>{brl(venda.troco)}</span></div>
+            </>
+          )}
+          {venda.formaPagamento === "A receber" && <p className="pt-1 font-bold">VALOR A RECEBER: {brl(venda.total)}</p>}
+        </div>
+
+        <p className="border-t border-dashed border-black pt-2 text-center text-[10px]">
+          Obrigado pela preferência!<br />Documento sem valor fiscal.
+        </p>
+      </div>
+    </div>
+  );
+}

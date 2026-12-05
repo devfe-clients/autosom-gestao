@@ -60,6 +60,11 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
 }) {
   const EMPRESA = useEmpresa();
   const isOS = o.tipo === "os";
+  const validadeTexto = !o.validade
+    ? `Este orçamento é válido por ${o.validadeDias} dias a partir da emissão.`
+    : o.validade === "Enquanto durarem os estoques"
+      ? "Este orçamento é válido enquanto durarem os estoques."
+      : `Este orçamento é válido por ${o.validade} a partir da emissão.`;
 
   const agora = new Date();
   const totServicos = centavos(o.itens.filter((i) => i.tipo === "servico").reduce((s, i) => s + totalItem(i), 0));
@@ -75,7 +80,7 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
   return (
     <div className="rounded-lg bg-muted p-3 sm:p-8 print:bg-transparent print:p-0">
       <style>{CSS_IMPRESSAO}</style>
-      <article className="folha-a4 mx-auto max-w-4xl rounded-sm bg-white p-4 text-black shadow-xl sm:p-8 print:max-w-none print:rounded-none print:p-0 print:shadow-none">
+      <article className="area-impressao folha-a4 mx-auto max-w-4xl rounded-sm bg-white p-4 text-black shadow-xl sm:p-8 print:max-w-none print:rounded-none print:p-0 print:shadow-none">
         {/* Cabeçalho */}
         <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-black pb-3">
           <div className="flex items-start gap-3">
@@ -114,7 +119,7 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
         {/* Veículo */}
         <Quadro titulo="Dados do veículo">
           <div className="grid grid-cols-3 gap-x-4 gap-y-0.5">
-            <Dado rotulo="Marca/Modelo" valor={veiculo ? `${veiculo.marca} ${veiculo.modelo}` : ""} />
+            <Dado rotulo="Marca/Modelo" valor={veiculo ? `${veiculo.marca} ${veiculo.modelo}`.trim() : ""} />
             <Dado rotulo="Placa" valor={veiculo?.placa ?? ""} />
             <Dado rotulo="Cor" valor={veiculo?.cor ?? ""} />
             <Dado rotulo="Ano" valor={veiculo ? String(veiculo.ano) : ""} />
@@ -150,9 +155,8 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
           </Quadro>
         )}
 
-        {/* Vistoria (só OS) */}
         {isOS && (
-          <Quadro titulo="Vistoria de entrada">
+          <Quadro titulo="Vistoria de entrada" permiteQuebra>
             <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 sm:grid-cols-3">
               <Dado rotulo="Hodômetro (KM)" valor={ck.km ? `${ck.km.toLocaleString("pt-BR")} km` : ""} />
               <Dado rotulo="Combustível" valor={ck.combustivel} />
@@ -174,7 +178,7 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
             {fotos.length > 0 && (
               <div className="mt-2 grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-5">
                 {fotos.map((url) => (
-                  <img key={url} src={miniatura(url)} alt="Foto da vistoria" className="h-24 w-full rounded-sm border border-neutral-300 object-cover" />
+                  <img key={url} src={miniatura(url)} alt="Foto da vistoria" loading="eager" referrerPolicy="no-referrer" className="h-24 w-full break-inside-avoid rounded-sm border border-neutral-300 object-cover" />
                 ))}
               </div>
             )}
@@ -227,7 +231,7 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
           </div>
         </Quadro>
         <Quadro titulo={isOS ? "Garantia" : "Validade"}>
-          {isOS ? <p>Garantia: {o.garantia || "3 meses"}</p> : <p>Este orçamento é válido por {o.validadeDias} dias a partir da emissão.</p>}
+          {isOS ? <p>Garantia: {o.garantia || "3 meses"}</p> : <p>{validadeTexto}</p>}
         </Quadro>
         <div className="mt-12 grid break-inside-avoid grid-cols-3 gap-8 text-center text-xs">
           {assinaturas.map((a) => (
