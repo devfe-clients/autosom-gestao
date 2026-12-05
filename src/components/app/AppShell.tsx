@@ -128,7 +128,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <img src="/SELO.png" alt="Adriano Auto Som" className="h-9 w-9 shrink-0 rounded-xl object-contain" />
           <span className="font-display font-bold tracking-widest">ADRIANO AUTO SOM</span>
         </header>
-        <main className="flex-1 p-4 md:p-8">
+        <main className="flex-1 p-4 md:p-8 print:p-0">
           {permitido ? children : (
             <div className="mx-auto mt-20 max-w-md text-center">
               <ShieldCheck className="mx-auto h-10 w-10 text-muted-foreground" />

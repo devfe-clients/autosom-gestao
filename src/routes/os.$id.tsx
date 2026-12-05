@@ -10,7 +10,7 @@ import { gravar, novoId, proximoNumero, useColecao } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
 import { meta } from "@/lib/meta";
 import { brl, centavos, dataHoraBR, hojeISO, linkWhatsApp, somaItens, totalItem } from "@/lib/calc";
-import { EMPRESA } from "@/lib/empresa";
+import { DocumentoOS } from "@/components/app/DocumentoOS";
 import { FotosVistoria } from "@/components/app/FotosVistoria";
 import {
   estadosChecklist,
@@ -39,6 +39,14 @@ type O = Omit<OrdemServico, "id"> & { id: string };
 const checkVazio = (): Checklist => ({ itens: {}, combustivel: "1/2", km: 0, tensaoBateria: "", pertences: "", observacoes: "", responsavel: "", dataHora: "", fotos: [] });
 const novaOrdem = (id: string): O => ({ id: novoId(), numero: "", tipo: id === "nova-os" ? "os" : "orcamento", clienteId: "", veiculoId: "", status: "Aberta", situacaoOrcamento: "Pendente", emissao: new Date().toISOString(), previsao: "", validadeDias: 7, servicoSolicitado: "", observacoes: "", garantia: "3 meses", garantiaDias: 90, tecnico: "", itens: [], descontoGeral: 0, orcamentoOrigemId: "", pago: false, checklistEntrada: checkVazio() });
 
+const ABAS = [
+  { id: "dados", rotulo: "Dados" },
+  { id: "itens", rotulo: "Serviços e produtos" },
+  { id: "vistoria", rotulo: "Vistoria e fotos" },
+  { id: "documento", rotulo: "Documento" },
+] as const;
+type Aba = (typeof ABAS)[number]["id"];
+
 function Editor() {
   const { id } = Route.useParams();
   const nav = useNavigate();
@@ -53,6 +61,7 @@ function Editor() {
   const carregadoIdRef = useRef<string | null>(null);
   const [forma, setForma] = useState<FormaPagamento>("PIX");
   const [prodSel, setProdSel] = useState("");
+  const [aba, setAba] = useState<Aba>("dados");
 
   useEffect(() => {
     if (novo || carregando || carregadoIdRef.current === id) return;
@@ -152,6 +161,8 @@ function Editor() {
     setProdSel("");
   }
   const ck = o.checklistEntrada ?? checkVazio();
+  const abaAtiva: Aba = !isOS && aba === "vistoria" ? "dados" : aba;
+  const painel = (a: Aba) => `${abaAtiva === a ? "" : "hidden"} print:hidden`;
   return (
     <div className="space-y-5">
       <div className="nao-imprimir">
@@ -167,13 +178,21 @@ function Editor() {
           <Button onClick={() => void salvar()}>Salvar</Button>
         </>} />
       </div>
-      <div className="hidden print:block">
-        <p className="font-bold">{EMPRESA.nomeFantasia} — {EMPRESA.razaoSocial} — CNPJ {EMPRESA.cnpj}</p>
-        <p className="text-sm">{EMPRESA.endereco} · {EMPRESA.cidade}</p>
-        <h1 className="mt-2 text-xl font-bold">{isOS ? "Ordem de serviço" : "Orçamento"} {o.numero}</h1>
-        <p className="text-sm">Cliente: {cliente?.nome} · {cliente?.telefone} · Veículo: {veiculo ? `${veiculo.marca} ${veiculo.modelo}${veiculo.placa ? ` (${veiculo.placa})` : ""}` : "—"}</p>
-        {isOS && <p className="text-sm">Técnico: {o.tecnico || "—"} · Garantia: {o.garantia || "3 meses"}</p>}
+      <div role="tablist" className="nao-imprimir flex gap-1 overflow-x-auto rounded-xl border bg-muted/40 p-1 print:hidden">
+        {ABAS.filter((a) => a.id !== "vistoria" || isOS).map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            role="tab"
+            aria-selected={abaAtiva === a.id}
+            onClick={() => setAba(a.id)}
+            className={`whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-all ${abaAtiva === a.id ? "bg-primary font-semibold text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-background hover:text-foreground"}`}
+          >
+            {a.rotulo}
+          </button>
+        ))}
       </div>
+      <div className={`${painel("dados")} space-y-5`}>
       <section className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
         <Campo rotulo="Cliente"><select className={SEL} value={o.clienteId} onChange={(e) => up({ clienteId: e.target.value, veiculoId: "" })}><option value="">Selecione…</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Campo>
         <Campo rotulo="Veículo"><select className={SEL} value={o.veiculoId} onChange={(e) => up({ veiculoId: e.target.value })}><option value="">{isOS ? "Selecione…" : "(opcional)"}</option>{veiculos.filter((v) => v.clienteId === o.clienteId).map((v) => <option key={v.id} value={v.id}>{v.placa ? `${v.placa} · ` : ""}{v.modelo}</option>)}</select></Campo>
@@ -197,8 +216,11 @@ function Editor() {
         )}
         <Campo rotulo="Serviço solicitado" className="sm:col-span-2"><Textarea value={o.servicoSolicitado} onChange={(e) => up({ servicoSolicitado: e.target.value })} /></Campo>
       </section>
+      <Campo rotulo="Observações"><Textarea value={o.observacoes} onChange={(e) => up({ observacoes: e.target.value })} /></Campo>
+      </div>
 
       {isOS && (
+        <div className={painel("vistoria")}>
         <section className="rounded-lg border bg-card p-4">
           <h2 className="mb-3 font-display text-lg font-bold">Checklist de entrada do veículo</h2>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -226,8 +248,10 @@ function Editor() {
           <Button size="sm" variant="secondary" className="mt-3 nao-imprimir" onClick={() => upCheck({ responsavel: autor.nome, dataHora: new Date().toISOString() })}>Assinar checklist</Button>
           {ck.responsavel && <p className="mt-2 text-xs text-muted-foreground">Conferido por {ck.responsavel} em {dataHoraBR(ck.dataHora)}</p>}
         </section>
+        </div>
       )}
 
+      <div className={`${painel("itens")} space-y-5`}>
       <section className="rounded-lg border bg-card p-4">
         <h2 className="mb-3 font-display text-lg font-bold">Serviços e peças</h2>
         <div className="space-y-2">
@@ -253,7 +277,6 @@ function Editor() {
           {o.pago && <StatusBadge status="Pago" />}
         </div>
       </section>
-      <Campo rotulo="Observações"><Textarea value={o.observacoes} onChange={(e) => up({ observacoes: e.target.value })} /></Campo>
 
       {isOS && salvo && (
         <section className="nao-imprimir flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4">
@@ -265,6 +288,11 @@ function Editor() {
           {o.status !== "Entregue" && <Button variant="outline" onClick={() => void salvar({ status: "Entregue" }, "status", `${o.numero} entregue ao cliente`)}>Marcar como entregue</Button>}
         </section>
       )}
+      </div>
+
+      <div className={abaAtiva === "documento" ? "" : "hidden print:block"}>
+        <DocumentoOS o={o} cliente={cliente} veiculo={veiculo} ck={ck} total={total} />
+      </div>
     </div>
   );
 }
