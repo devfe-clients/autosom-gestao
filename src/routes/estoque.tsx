@@ -321,7 +321,10 @@ function Estoque() {
         </Tabela>
       </div>
       <Dialog open={!!form} onOpenChange={(v) => !v && setForm(null)}>
-        <DialogContent className="max-w-xl">
+        <DialogContent
+          className="max-h-[90vh] max-w-xl overflow-y-auto"
+          onPointerDownOutside={(e) => e.preventDefault()}
+        >
           <DialogHeader><DialogTitle>{form?.id ? "Editar produto" : "Novo produto"}</DialogTitle></DialogHeader>
           {form && (
             <div className="grid gap-3 sm:grid-cols-2">
