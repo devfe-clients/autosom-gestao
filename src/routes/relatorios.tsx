@@ -500,8 +500,8 @@ function RelatorioConta({ conta }: { conta: Conta }) {
   const nPaginas = Math.max(1, Math.ceil(linhas.length / 25));
   const atual = Math.min(pagina, nPaginas);
   return (
-    <div className="space-y-5">
-      <div className="nao-imprimir">
+    <div className="space-y-6">
+      <div className="nao-imprimir space-y-6">
         <PageHeader
           titulo={empresa ? "Relatórios · Empresa" : "Relatórios · Pessoal"}
           acoes={
@@ -545,8 +545,9 @@ function RelatorioConta({ conta }: { conta: Conta }) {
             </Button>
           ))}
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {aba !== "estoque" && (
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {aba !== "estoque" && (
             <>
               <Campo rotulo="De">
                 <Input
@@ -729,16 +730,17 @@ function RelatorioConta({ conta }: { conta: Conta }) {
               </Button>
             </>
           )}
-          <Button size="sm" variant="ghost" onClick={limpar}>
-            <FilterX className="mr-1 h-4 w-4" />
-            Limpar filtros
-          </Button>
+            <Button size="sm" variant="ghost" onClick={limpar}>
+              <FilterX className="mr-1 h-4 w-4" />
+              Limpar filtros
+            </Button>
+          </div>
+          {invalido && aba !== "estoque" ? (
+            <p className="text-destructive" role="alert">
+              A data inicial não pode ser posterior à final.
+            </p>
+          ) : null}
         </div>
-        {invalido && aba !== "estoque" ? (
-          <p className="text-destructive" role="alert">
-            A data inicial não pode ser posterior à final.
-          </p>
-        ) : null}
         {(aba === "financeiro" || aba === "caixa") && (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {aba === "caixa" ? (
@@ -785,8 +787,10 @@ function RelatorioConta({ conta }: { conta: Conta }) {
           </div>
         )}
         {aba === "financeiro" && (
-          <section className="space-y-2">
-            <h2 className="font-bold">Projeção · saldos pendentes (em aberto, parciais e vencidos)</h2>
+          <section className="space-y-3 pt-2">
+            <h2 className="text-base font-semibold text-foreground">
+              Projeção · saldos pendentes (em aberto, parciais e vencidos)
+            </h2>
             <div className="grid gap-3 sm:grid-cols-3">
               <Stat rotulo="A receber · projetado" valor={brl(pendReceber)} detalhe={detalhePendente("receber")} tom="ok" />
               <Stat rotulo="A pagar · projetado" valor={brl(pendPagar)} detalhe={detalhePendente("pagar")} tom="alerta" />
@@ -848,7 +852,7 @@ function RelatorioConta({ conta }: { conta: Conta }) {
           </div>
         )}
         {aba === "estoque" && (
-          <>
+          <div className="space-y-2">
             <p className="text-sm text-muted-foreground">Posição atual do estoque · {hojeISO()}</p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Stat rotulo="Unidades" valor={estoque.reduce((s, p) => s + p.quantidade, 0)} />
@@ -871,7 +875,7 @@ function RelatorioConta({ conta }: { conta: Conta }) {
                 </>
               )}
             </div>
-          </>
+          </div>
         )}
         {aba === "compras" && (
           <div className="grid gap-3 sm:grid-cols-2">
@@ -886,8 +890,10 @@ function RelatorioConta({ conta }: { conta: Conta }) {
             />
           </div>
         )}
-        <section>
-          <h2 className="mb-3 font-bold">Detalhamento · {linhas.length} resultado(s)</h2>
+        <section className="space-y-3 pt-2">
+          <h2 className="text-base font-semibold text-foreground">
+            Detalhamento · {linhas.length} resultado(s)
+          </h2>
           {carregando ? (
             <Vazio>Carregando…</Vazio>
           ) : linhas.length === 0 ? (
