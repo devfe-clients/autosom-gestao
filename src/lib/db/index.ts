@@ -57,6 +57,7 @@ const NOMES: Record<ColecaoNome, string> = {
   lancamentos: "Lançamento",
   lancamentosPessoais: "Lançamento pessoal",
   usuarios: "Usuário",
+  empresa: "Empresa",
   auditoria: "Auditoria",
 };
 

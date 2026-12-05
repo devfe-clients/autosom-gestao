@@ -5,7 +5,7 @@ const UPLOAD_PRESET = (import.meta.env["VITE_CLOUDINARY_UPLOAD_PRESET"] as strin
 const cloudinaryConfigurado = CLOUD_NAME !== "" && UPLOAD_PRESET !== "";
 export const fotosHabilitadas = cloudinaryConfigurado || !firebaseConfigurado;
 
-export const MAX_FOTOS = 6;
+export const MAX_FOTOS = 15;
 const ALVO_BYTES = 180 * 1024;
 const TENTATIVAS: [number, number][] = [[1280, 0.72], [1280, 0.6], [1024, 0.55], [800, 0.5]];
 

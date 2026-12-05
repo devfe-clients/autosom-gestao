@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, MessageCircle, PackageMinus, Plus, Printer, Trash2, Wallet } from "lucide-react";
+import { ArrowLeft, FileText, MessageCircle, PackageMinus, Plus, Printer, Trash2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -62,6 +62,40 @@ function Editor() {
   const [forma, setForma] = useState<FormaPagamento>("PIX");
   const [prodSel, setProdSel] = useState("");
   const [aba, setAba] = useState<Aba>("dados");
+  const [novoServicoItem, setNovoServicoItem] = useState("");
+
+  const SUGESTOES_SERVICO = [
+    "Insulfilme profissional",
+    "Cadastrar controle",
+    "Som desligado / Sem som",
+    "Câmera de ré",
+    "Sensor de estacionamento",
+    "Módulo e subwoofer",
+    "Alto-falante com ruído",
+    "Alarme / Trava elétrica",
+    "Envelopamento",
+    "Revisão elétrica geral",
+  ];
+
+  function adicionarItemServico(texto: string) {
+    const limpo = texto.trim();
+    if (!limpo || !o) return;
+    const atual = o.servicoSolicitado ? o.servicoSolicitado.trim() : "";
+    const novoTexto = atual ? `${atual}\n${limpo}` : limpo;
+    up({ servicoSolicitado: novoTexto });
+    setNovoServicoItem("");
+  }
+
+  function baixarVistoriaPDF() {
+    setAba("documento");
+    const tituloAntigo = document.title;
+    const identificador = `${isOS ? "OS" : "Orcamento"}_${o?.numero || "novo"}${veiculo?.placa ? `_${veiculo.placa}` : ""}`;
+    document.title = `Vistoria_${identificador}`;
+    setTimeout(() => {
+      window.print();
+      document.title = tituloAntigo;
+    }, 150);
+  }
 
   useEffect(() => {
     if (novo || carregando || carregadoIdRef.current === id) return;
@@ -169,6 +203,7 @@ function Editor() {
         <Link to={isOS ? "/os" : "/orcamentos"} className="mb-2 inline-flex items-center text-sm text-muted-foreground"><ArrowLeft className="mr-1 h-4 w-4" />Voltar</Link>
         <PageHeader titulo={`${isOS ? "OS" : "Orçamento"} ${o.numero || "(nova)"}`} descricao={salvo ? `Criada por ${salvo.criadoPorNome} em ${dataHoraBR(salvo.criadoEm)} · alterada por ${salvo.atualizadoPorNome} em ${dataHoraBR(salvo.atualizadoEm)}` : "Ainda não salva"} acoes={<>
           <Button variant="secondary" onClick={() => window.print()}><Printer className="mr-1 h-4 w-4" />Imprimir</Button>
+          <Button variant="secondary" onClick={baixarVistoriaPDF}><FileText className="mr-1 h-4 w-4" />Vistoria PDF</Button>
           {linkZap ? (
             <Button asChild variant="secondary"><a href={linkZap} target="_blank" rel="noopener noreferrer"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</a></Button>
           ) : (
@@ -214,7 +249,48 @@ function Editor() {
             <Input type="number" value={o.validadeDias} onChange={(e) => up({ validadeDias: Number(e.target.value) })} />
           </Campo>
         )}
-        <Campo rotulo="Serviço solicitado" className="sm:col-span-2"><Textarea value={o.servicoSolicitado} onChange={(e) => up({ servicoSolicitado: e.target.value })} /></Campo>
+        <div className="space-y-2 sm:col-span-2">
+          <label className="text-sm font-medium">Serviço solicitado (clique nos atalhos ou digite e aperte Enter)</label>
+          <div className="flex gap-2">
+            <Input
+              placeholder="Ex: cadastrar controle, insulfilme G20... (aperte Enter)"
+              value={novoServicoItem}
+              onChange={(e) => setNovoServicoItem(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  adicionarItemServico(novoServicoItem);
+                }
+              }}
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              className="shrink-0"
+              onClick={() => adicionarItemServico(novoServicoItem)}
+            >
+              + Adicionar
+            </Button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {SUGESTOES_SERVICO.map((sug) => (
+              <button
+                key={sug}
+                type="button"
+                onClick={() => adicionarItemServico(sug)}
+                className="rounded-md border bg-muted/60 px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-primary/20 hover:text-foreground"
+              >
+                + {sug}
+              </button>
+            ))}
+          </div>
+          <Textarea
+            rows={4}
+            value={o.servicoSolicitado}
+            placeholder="Cada linha vira um item organizado no documento..."
+            onChange={(e) => up({ servicoSolicitado: e.target.value })}
+          />
+        </div>
       </section>
       <Campo rotulo="Observações"><Textarea value={o.observacoes} onChange={(e) => up({ observacoes: e.target.value })} /></Campo>
       </div>

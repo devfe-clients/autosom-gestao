@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { brl, centavos, dataHoraBR, totalItem } from "@/lib/calc";
-import { EMPRESA } from "@/lib/empresa";
+import { useEmpresa } from "@/lib/empresa";
 import { itensChecklist, type Checklist, type Cliente, type OrdemServico, type Veiculo } from "@/lib/schemas";
 
 // A4 com margem de 10 mm e cores/fundos preservados na impressão (só vale enquanto a tela de OS está aberta)
@@ -51,20 +51,16 @@ function LinhaTotal({ rotulo, valor }: { rotulo: string; valor: string }) {
   );
 }
 
-export function DocumentoOS({
-  o,
-  cliente,
-  veiculo,
-  ck,
-  total,
-}: {
+export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
   o: OrdemServico;
   cliente: Cliente | undefined;
   veiculo: Veiculo | undefined;
   ck: Checklist;
   total: number;
 }) {
+  const EMPRESA = useEmpresa();
   const isOS = o.tipo === "os";
+
   const agora = new Date();
   const totServicos = centavos(o.itens.filter((i) => i.tipo === "servico").reduce((s, i) => s + totalItem(i), 0));
   const totPecas = centavos(o.itens.filter((i) => i.tipo === "produto").reduce((s, i) => s + totalItem(i), 0));
@@ -133,9 +129,18 @@ export function DocumentoOS({
         {(o.servicoSolicitado || o.observacoes) && (
           <Quadro titulo="Serviço solicitado e observações">
             {o.servicoSolicitado && (
-              <p className="whitespace-pre-wrap">
-                <span className="font-semibold">Serviço solicitado:</span> {o.servicoSolicitado}
-              </p>
+              <div>
+                <span className="font-semibold">Serviço solicitado:</span>
+                <ul className="mt-1 list-disc pl-5 space-y-0.5 font-medium text-neutral-800">
+                  {o.servicoSolicitado
+                    .split("\n")
+                    .map((l) => l.trim())
+                    .filter(Boolean)
+                    .map((item, idx) => (
+                      <li key={idx}>{item.replace(/^[•\-\*]\s*/, "")}</li>
+                    ))}
+                </ul>
+              </div>
             )}
             {o.observacoes && (
               <p className="mt-1 whitespace-pre-wrap">
@@ -167,7 +172,7 @@ export function DocumentoOS({
               </div>
             )}
             {fotos.length > 0 && (
-              <div className="mt-2 grid grid-cols-3 gap-1 sm:grid-cols-4">
+              <div className="mt-2 grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-5">
                 {fotos.map((url) => (
                   <img key={url} src={miniatura(url)} alt="Foto da vistoria" className="h-24 w-full rounded-sm border border-neutral-300 object-cover" />
                 ))}

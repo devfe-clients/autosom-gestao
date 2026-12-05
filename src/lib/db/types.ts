@@ -13,6 +13,7 @@ export type ColecaoNome =
   | "lancamentos"
   | "lancamentosPessoais"
   | "usuarios"
+  | "empresa"
   | "auditoria";
 
 export type Autor = { uid: string; nome: string };

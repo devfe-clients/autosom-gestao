@@ -1,12 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
+import { Building2, KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Campo, PageHeader, SEL, Tabela, TD, erroMsg } from "@/components/app/kit";
 import { gravar, useColecao } from "@/lib/db";
+import { useEmpresa, type DadosEmpresa } from "@/lib/empresa";
 import { useAuth } from "@/lib/auth";
 import { meta } from "@/lib/meta";
 import { NOME_PERFIL } from "@/lib/permissoes";
@@ -20,8 +21,29 @@ export const Route = createFileRoute("/usuarios")({
 function Usuarios() {
   const { autor, usuario, criarUsuario, redefinirSenha } = useAuth();
   const { dados } = useColecao<Usuario>("usuarios");
+  const empresaAtual = useEmpresa();
   const [form, setForm] = useState<{ nome: string; email: string; senha: string; perfil: Perfil; cargo: string; podeVerCusto: boolean } | null>(null);
   const [editando, setEditando] = useState<{ id: string; nome: string; email: string; perfil: Perfil; cargo: string; podeVerCusto: boolean } | null>(null);
+  const [formEmpresa, setFormEmpresa] = useState<DadosEmpresa | null>(null);
+
+  async function salvarDadosEmpresa() {
+    if (!formEmpresa) return;
+    try {
+      await gravar({
+        autor,
+        escritas: [{
+          colecao: "empresa",
+          registro: { id: "principal", ...formEmpresa },
+          acao: "alterar",
+          detalhe: "Atualizou dados cadastrais da empresa",
+        }],
+      });
+      toast.success("Dados da empresa atualizados com sucesso");
+      setFormEmpresa(null);
+    } catch (e) {
+      toast.error(erroMsg(e));
+    }
+  }
 
   async function salvarEdicao() {
     if (!editando) return;
@@ -95,7 +117,21 @@ function Usuarios() {
   }
   return (
     <div className="space-y-4">
-      <PageHeader titulo="Usuários" acoes={<Button onClick={() => setForm({ nome: "", email: "", senha: "", perfil: "funcionario", cargo: "", podeVerCusto: false })}><Plus className="mr-1 h-4 w-4" />Novo usuário</Button>} />
+      <PageHeader
+        titulo="Usuários e Configurações"
+        acoes={
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => setFormEmpresa({ ...empresaAtual })}>
+              <Building2 className="mr-1 h-4 w-4" />
+              Dados da Empresa
+            </Button>
+            <Button onClick={() => setForm({ nome: "", email: "", senha: "", perfil: "funcionario", cargo: "", podeVerCusto: false })}>
+              <Plus className="mr-1 h-4 w-4" />
+              Novo usuário
+            </Button>
+          </div>
+        }
+      />
       <Tabela cab={["Nome", "E-mail", "Perfil", "Cargo", "Ver Custo", "Situação", ""]}>
         {dados.map((u) => (
           <tr key={u.id}>
@@ -216,6 +252,46 @@ function Usuarios() {
               </Button>
             )}
             <Button onClick={() => void salvarEdicao()}>Salvar alterações</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={formEmpresa !== null} onOpenChange={(aberto) => !aberto && setFormEmpresa(null)}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Dados cadastrais da empresa</DialogTitle>
+          </DialogHeader>
+          {formEmpresa && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Campo rotulo="Nome fantasia">
+                <Input value={formEmpresa.nomeFantasia} onChange={(e) => setFormEmpresa({ ...formEmpresa, nomeFantasia: e.target.value })} />
+              </Campo>
+              <Campo rotulo="Razão social">
+                <Input value={formEmpresa.razaoSocial} onChange={(e) => setFormEmpresa({ ...formEmpresa, razaoSocial: e.target.value })} />
+              </Campo>
+              <Campo rotulo="CNPJ">
+                <Input value={formEmpresa.cnpj} onChange={(e) => setFormEmpresa({ ...formEmpresa, cnpj: e.target.value })} />
+              </Campo>
+              <Campo rotulo="Telefone / WhatsApp">
+                <Input value={formEmpresa.telefone} onChange={(e) => setFormEmpresa({ ...formEmpresa, telefone: e.target.value })} />
+              </Campo>
+              <Campo rotulo="Endereço (Rua e número)" className="sm:col-span-2">
+                <Input value={formEmpresa.endereco} onChange={(e) => setFormEmpresa({ ...formEmpresa, endereco: e.target.value })} />
+              </Campo>
+              <Campo rotulo="Cidade / UF">
+                <Input value={formEmpresa.cidade} onChange={(e) => setFormEmpresa({ ...formEmpresa, cidade: e.target.value })} />
+              </Campo>
+              <Campo rotulo="E-mail de contato">
+                <Input value={formEmpresa.email} onChange={(e) => setFormEmpresa({ ...formEmpresa, email: e.target.value })} />
+              </Campo>
+              <Campo rotulo="Slogan / Ramo" className="sm:col-span-2">
+                <Input value={formEmpresa.slogan} onChange={(e) => setFormEmpresa({ ...formEmpresa, slogan: e.target.value })} />
+              </Campo>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setFormEmpresa(null)}>Cancelar</Button>
+            <Button onClick={() => void salvarDadosEmpresa()}>Salvar dados</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
