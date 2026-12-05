@@ -26,6 +26,7 @@ function Veiculos() {
   const [busca, setBusca] = useState("");
   const [form, setForm] = useState<(typeof VAZIO & { id?: string }) | null>(null);
   const cli = (id: string) => clientes.find((c) => c.id === id);
+  const nomeCli = (id: string) => cli(id)?.nome ?? "—";
   const lista = dados.filter((v) => {
     const termo = busca.trim().toLowerCase();
     if (!termo) return true;
