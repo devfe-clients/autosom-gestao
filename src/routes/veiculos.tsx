@@ -25,8 +25,19 @@ function Veiculos() {
   const { dados: ordens } = useColecao<OrdemServico>("ordens");
   const [busca, setBusca] = useState("");
   const [form, setForm] = useState<(typeof VAZIO & { id?: string }) | null>(null);
-  const nomeCli = (id: string) => clientes.find((c) => c.id === id)?.nome ?? "—";
-  const lista = dados.filter((v) => `${v.placa || ""} ${v.modelo} ${v.marca} ${nomeCli(v.clienteId)}`.toLowerCase().includes(busca.toLowerCase()));
+  const cli = (id: string) => clientes.find((c) => c.id === id);
+  const lista = dados.filter((v) => {
+    const termo = busca.trim().toLowerCase();
+    if (!termo) return true;
+    const c = cli(v.clienteId);
+    const digitos = busca.replace(/\D/g, "");
+    const telDigitos = (c?.telefone || "").replace(/\D/g, "");
+    const texto = `${v.placa || ""} ${v.modelo} ${v.marca} ${c?.nome ?? ""} ${c?.telefone ?? ""}`.toLowerCase();
+    return (
+      texto.includes(termo) ||
+      (digitos.length >= 3 && telDigitos.includes(digitos))
+    );
+  });
   async function salvar() {
     if (!form) return;
     try {

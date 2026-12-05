@@ -31,8 +31,20 @@ function Clientes() {
   const [busca, setBusca] = useState("");
   const [form, setForm] = useState<(typeof VAZIO & { id?: string; criadoEm?: string }) | null>(null);
   const lista = dados
-    .filter((c) => `${c.nome} ${c.telefone} ${c.cpfCnpj ?? ""}`.toLowerCase().includes(busca.toLowerCase()))
-    .sort((a, b) => a.nome.localeCompare(b.nome));
+    .filter((c) => {
+      const termo = busca.trim().toLowerCase();
+      if (!termo) return true;
+      const digitos = busca.replace(/\D/g, "");
+      const telDigitos = (c.telefone || "").replace(/\D/g, "");
+      const cpfDigitos = (c.cpfCnpj || "").replace(/\D/g, "");
+      const texto = `${c.nome} ${c.telefone || ""} ${c.cpfCnpj || ""} ${c.email || ""}`.toLowerCase();
+      return (
+        texto.includes(termo) ||
+        (digitos.length >= 3 && telDigitos.includes(digitos)) ||
+        (digitos.length >= 3 && cpfDigitos.includes(digitos))
+      );
+    })
+    .sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
   const compras = historico
     ? [
         ...vendas
