@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, ClipboardList, FileText, MessageCircle, PackageMinus, Plus, Printer, Trash2, Wallet } from "lucide-react";
+import { ArrowLeft, ClipboardList, FileText, MessageCircle, PackageMinus, Plus, Printer, Trash2, Undo2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,6 +13,7 @@ import { brl, centavos, dataBR, dataHoraBR, hojeISO, linkWhatsApp, somaItens, to
 import { DocumentoOS } from "@/components/app/DocumentoOS";
 import { FichaOficina } from "@/components/app/FichaOficina";
 import { FotosVistoria } from "@/components/app/FotosVistoria";
+import { BadgeAtendimento, ROTULOS_ATENDIMENTO } from "@/components/app/BadgeAtendimento";
 import {
   estadosChecklist,
   formasPagamento,
@@ -21,6 +22,7 @@ import {
   opcoesValidade,
   statusOrcamento,
   statusOS,
+  tiposAtendimento,
   type Checklist,
   type Cliente,
   type FormaPagamento,
@@ -40,7 +42,7 @@ export const Route = createFileRoute("/os/$id")({
 
 type O = Omit<OrdemServico, "id"> & { id: string };
 const checkVazio = (): Checklist => ({ itens: {}, combustivel: "1/2", km: 0, tensaoBateria: "", pertences: "", observacoes: "", responsavel: "", dataHora: "", fotos: [] });
-const novaOrdem = (id: string): O => ({ id: novoId(), numero: "", tipo: id === "nova-os" ? "os" : "orcamento", clienteId: "", veiculoId: "", status: "Aberta", situacaoOrcamento: "Pendente", emissao: new Date().toISOString(), previsao: "", validadeDias: 30, validade: "30 dias", servicoSolicitado: "", observacoes: "", garantia: "3 meses", garantiaDias: 90, tecnico: "", itens: [], descontoGeral: 0, orcamentoOrigemId: "", pago: false, checklistEntrada: checkVazio() });
+const novaOrdem = (id: string): O => ({ id: novoId(), numero: "", tipo: id === "nova-os" ? "os" : "orcamento", clienteId: "", veiculoId: "", status: "Aberta", situacaoOrcamento: "Pendente", emissao: new Date().toISOString(), previsao: "", validadeDias: 30, validade: "30 dias", servicoSolicitado: "", observacoes: "", garantia: "3 meses", garantiaDias: 90, tecnico: "", itens: [], descontoGeral: 0, orcamentoOrigemId: "", pago: false, tipoAtendimento: "normal", checklistEntrada: checkVazio() });
 
 const ABAS = [
   { id: "dados", rotulo: "Dados" },
@@ -115,7 +117,7 @@ function Editor() {
     if (novo || carregando || carregadoIdRef.current === id) return;
     const x = ordens.find((r) => r.id === id);
     if (x) {
-      setO({ ...x, checklistEntrada: x.checklistEntrada ?? checkVazio() });
+      setO({ ...x, tipoAtendimento: x.tipoAtendimento ?? "normal", checklistEntrada: x.checklistEntrada ?? checkVazio() });
       carregadoIdRef.current = id;
     }
   }, [id, novo, ordens, carregando]);
@@ -136,6 +138,12 @@ function Editor() {
   const total = centavos(subtotal - o.descontoGeral);
   const cliente = clientes.find((c) => c.id === o.clienteId);
   const veiculo = veiculos.find((v) => v.id === o.veiculoId);
+  const anteriores = o.veiculoId
+    ? ordens
+        .filter((r) => r.tipo === "os" && r.veiculoId === o.veiculoId && r.id !== o.id && r.status !== "Cancelada")
+        .sort((a, b) => b.emissao.localeCompare(a.emissao))
+    : [];
+  const ultimaOS = anteriores[0];
   const veic = veiculo ? ` ${[veiculo.marca, veiculo.modelo].filter(Boolean).join(" ")}${veiculo.placa ? ` (${veiculo.placa})` : ""}`.trimEnd() : "";
   const mensagemZap = !cliente ? "" : !isOS
     ? `Olá ${cliente.nome}! Adriano Auto Som. Segue o orçamento ${o.numero} para o seu veículo${veic}. Total: ${brl(total)}. Podemos aprovar o serviço?`
@@ -171,7 +179,7 @@ function Editor() {
     if (!pend.length) return void toast.info("Nenhuma peça pendente de baixa.");
     try {
       const reg = { ...o, itens: o.itens.map((i) => (pend.includes(i) ? { ...i, baixado: true } : i)) };
-      await gravar({ autor, escritas: [{ colecao: "ordens", registro: reg, detalhe: `Baixa de peças da ${o.numero}` }], movimentos: pend.map((i) => ({ produtoId: i.produtoId, delta: -Math.round(i.quantidade), origem: "os" as const, referenciaId: o.id, observacao: `OS ${o.numero}` })) });
+      await gravar({ autor, escritas: [{ colecao: "ordens", registro: reg, detalhe: `Baixa de peças da ${o.numero}` }], movimentos: pend.map((i) => ({ produtoId: i.produtoId, delta: -Number(i.quantidade.toFixed(2)), origem: "os" as const, referenciaId: o.id, observacao: `OS ${o.numero}` })) });
       setO(reg); toast.success("Peças baixadas do estoque");
     } catch (e) { toast.error(erroMsg(e)); }
   }
@@ -220,7 +228,7 @@ function Editor() {
           { colecao: "ordens" as const, id: o.id, detalhe: `${isOS ? "OS" : "Orçamento"} ${o.numero} excluído` },
           ...financeiros.map((l) => ({ colecao: "lancamentos" as const, id: l.id, detalhe: `Lançamento da ${o.numero} excluído` })),
         ],
-        movimentos: baixadas.map((i) => ({ produtoId: i.produtoId, delta: Math.round(i.quantidade), origem: "estorno" as const, referenciaId: o.id, observacao: `Exclusão da ${o.numero}` })),
+        movimentos: baixadas.map((i) => ({ produtoId: i.produtoId, delta: Number(i.quantidade.toFixed(2)), origem: "estorno" as const, referenciaId: o.id, observacao: `Exclusão da ${o.numero}` })),
       });
       toast.success(`${o.numero} excluído`);
       void nav({ to: isOS ? "/os" : "/orcamentos" });
@@ -252,6 +260,7 @@ function Editor() {
           {ehProprietaria && salvo && <Button variant="destructive" onClick={() => void excluirOrdem()}><Trash2 className="mr-1 h-4 w-4" />Excluir</Button>}
           <Button onClick={() => void salvar()}>Salvar</Button>
         </>} />
+        {isOS && <BadgeAtendimento tipo={o.tipoAtendimento} className="mt-2" />}
       </div>
       <div role="tablist" className="nao-imprimir flex gap-1 overflow-x-auto rounded-xl border bg-muted/40 p-1 print:hidden">
         {ABAS.filter((a) => a.id !== "vistoria" || isOS).map((a) => (
@@ -277,6 +286,13 @@ function Editor() {
           <Campo rotulo="Situação"><select className={SEL} value={o.situacaoOrcamento} onChange={(e) => up({ situacaoOrcamento: e.target.value as O["situacaoOrcamento"] })}>{statusOrcamento.map((s) => <option key={s}>{s}</option>)}</select></Campo>
         )}
         <Campo rotulo="Técnico"><Input value={o.tecnico} onChange={(e) => up({ tecnico: e.target.value })} /></Campo>
+        {isOS && (
+          <Campo rotulo="Tipo de atendimento">
+            <select className={SEL} value={o.tipoAtendimento ?? "normal"} onChange={(e) => up({ tipoAtendimento: e.target.value as O["tipoAtendimento"] })}>
+              {tiposAtendimento.map((t) => <option key={t} value={t}>{ROTULOS_ATENDIMENTO[t]}</option>)}
+            </select>
+          </Campo>
+        )}
         <Campo rotulo="Previsão"><Input type="date" value={o.previsao} onChange={(e) => up({ previsao: e.target.value })} /></Campo>
         {isOS ? (
           <Campo rotulo="Garantia">
@@ -323,6 +339,13 @@ function Editor() {
           />
         </div>
       </section>
+      {ultimaOS && (
+        <p className="nao-imprimir rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
+          ⚠️ Este veículo já teve {anteriores.length} {anteriores.length === 1 ? "passagem anterior" : "passagens anteriores"} pela loja. Última OS:{" "}
+          <Link to="/os/$id" params={{ id: ultimaOS.id }} className="font-mono font-semibold underline">{ultimaOS.numero}</Link>{" "}
+          (Técnico: {ultimaOS.tecnico || "não informado"}, Data: {dataBR(ultimaOS.emissao)})
+        </p>
+      )}
       <Campo rotulo="Observações"><Textarea value={o.observacoes} onChange={(e) => up({ observacoes: e.target.value })} /></Campo>
       </div>
 
@@ -365,7 +388,7 @@ function Editor() {
           {o.itens.map((i, idx) => (
             <div key={i.id} className="grid grid-cols-[1fr_70px_110px_100px_40px] items-center gap-2 text-sm">
               <Input value={i.descricao} disabled={i.tipo === "produto"} onChange={(e) => upItem(idx, { descricao: e.target.value })} />
-              <Input type="number" value={i.quantidade} disabled={i.baixado} onChange={(e) => upItem(idx, { quantidade: Number(e.target.value) })} />
+              <Input type="number" step="0.01" min="0" value={i.quantidade} disabled={i.baixado} onChange={(e) => upItem(idx, { quantidade: Number(e.target.value) })} />
               <Input type="number" step="0.01" value={i.valorUnitario} onChange={(e) => upItem(idx, { valorUnitario: Number(e.target.value) })} />
               <span className="text-right">{brl(totalItem(i))}{i.baixado && <span className="block text-[10px] text-success">baixado</span>}</span>
               <Button size="icon" variant="ghost" disabled={i.baixado} onClick={() => up({ itens: o.itens.filter((_, j) => j !== idx) })}><Trash2 className="h-4 w-4" /></Button>
@@ -393,6 +416,17 @@ function Editor() {
             <Button onClick={() => void pagar()}><Wallet className="mr-1 h-4 w-4" />Registrar pagamento {brl(total)}</Button>
           </>}
           {o.status !== "Entregue" && <Button variant="outline" onClick={() => void salvar({ status: "Entregue" }, "status", `${o.numero} entregue ao cliente`)}>Marcar como entregue</Button>}
+          {o.status === "Entregue" && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                if (!confirm(`Reabrir a ${o.numero}? O status volta para "Em execução".`)) return;
+                void salvar({ status: "Em execução" }, "status", `${o.numero} reaberta (Entregue → Em execução)`);
+              }}
+            >
+              <Undo2 className="mr-1 h-4 w-4" />Reabrir OS (voltar para Em execução)
+            </Button>
+          )}
         </section>
       )}
       </div>

@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader, StatusBadge, Tabela, TD, Vazio } from "./kit";
+import { BadgeAtendimento } from "./BadgeAtendimento";
 import { useColecao } from "@/lib/db";
 import { brl, dataBR, somaItens } from "@/lib/calc";
 import type { Cliente, OrdemServico, Veiculo } from "@/lib/schemas";
@@ -14,6 +15,7 @@ export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
   const { dados: veiculos } = useColecao<Veiculo>("veiculos");
   const [busca, setBusca] = useState("");
   const [status, setStatus] = useState("");
+  const [aReceber, setAReceber] = useState(false);
   const os = tipo === "os";
   const search: { t?: "orcamento" } = os ? {} : { t: "orcamento" };
   const cli = (id: string) => clientes.find((c) => c.id === id);
@@ -21,6 +23,7 @@ export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
   const lista = dados
     .filter((o) => o.tipo === tipo)
     .filter((o) => !status || (os ? o.status : o.situacaoOrcamento) === status)
+    .filter((o) => !aReceber || (o.tipo === "os" && !o.pago && o.status !== "Cancelada"))
     .filter((o) => {
       const termo = busca.trim().toLowerCase();
       if (!termo) return true;
@@ -34,7 +37,9 @@ export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
       );
     })
     .sort((a, b) => b.numero.localeCompare(a.numero));
-  const opcoes = os ? ["Aberta", "Em execução", "Aguardando peça", "Pronta", "Entregue", "Cancelada"] : ["Pendente", "Aprovado", "Recusado", "Convertido"];
+  const opcoes = os ? ["Aberta", "Em execução", "Aguardando peça", "Pronta", "Entregue", "Cancelada"] : ["Pendente", "Aprovado", "Reprovado", "Convertido"];
+  const pendentes = dados.filter((o) => o.tipo === "os" && !o.pago && o.status !== "Cancelada");
+  const totalPendente = pendentes.reduce((s, o) => s + (somaItens(o.itens) - o.descontoGeral), 0);
   return (
     <div className="space-y-4">
       <PageHeader titulo={os ? "Ordens de serviço" : "Orçamentos"} acoes={
@@ -42,8 +47,18 @@ export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
       } />
       <div className="flex flex-wrap gap-2">
         <Input className="max-w-xs" placeholder="Nº, cliente, telefone ou placa" value={busca} onChange={(e) => setBusca(e.target.value)} />
-        <Button size="sm" variant={!status ? "default" : "secondary"} onClick={() => setStatus("")}>Todas</Button>
-        {opcoes.map((s) => <Button key={s} size="sm" variant={status === s ? "default" : "secondary"} onClick={() => setStatus(s)}>{s}</Button>)}
+        <Button size="sm" variant={!status && !aReceber ? "default" : "secondary"} onClick={() => { setStatus(""); setAReceber(false); }}>Todas</Button>
+        {opcoes.map((s) => <Button key={s} size="sm" variant={status === s ? "default" : "secondary"} onClick={() => { setStatus(s); setAReceber(false); }}>{s}</Button>)}
+        {os && (
+          <Button
+            size="sm"
+            variant={aReceber ? "default" : "secondary"}
+            className={aReceber ? "" : "border border-amber-500/50 text-amber-600 dark:text-amber-400"}
+            onClick={() => { setAReceber(!aReceber); setStatus(""); }}
+          >
+            A receber ({pendentes.length} · {brl(totalPendente)})
+          </Button>
+        )}
       </div>
       {lista.length === 0 ? <Vazio>Nenhum registro.</Vazio> : (
         <Tabela cab={["Nº", "Emissão", "Cliente", "Placa", "Total", "Situação", "Pago"]}>
@@ -59,7 +74,16 @@ export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
               </td>
               <td className={`${TD} font-mono`}>{placa(o.veiculoId) || "—"}</td>
               <td className={TD}>{brl(somaItens(o.itens) - o.descontoGeral)}</td>
-              <td className={TD}><StatusBadge status={os ? o.status : o.situacaoOrcamento} /></td>
+              <td className={TD}>
+                <div className="flex flex-col items-start gap-1">
+                  {os && o.status === "Entregue" && !o.pago ? (
+                    <span className="inline-flex items-center rounded-full border border-amber-500/50 bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-600 dark:text-amber-400">Entregue (A receber)</span>
+                  ) : (
+                    <StatusBadge status={os ? o.status : o.situacaoOrcamento} />
+                  )}
+                  {os && <BadgeAtendimento tipo={o.tipoAtendimento} />}
+                </div>
+              </td>
               <td className={TD}>{o.pago ? "Sim" : "—"}</td>
             </tr>
           ))}

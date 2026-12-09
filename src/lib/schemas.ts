@@ -69,6 +69,12 @@ export const formasPagamentoVenda = [...formasPagamento, "A receber"] as const;
 export type FormaPagamentoVenda = (typeof formasPagamentoVenda)[number];
 
 // ---------- Clientes / veículos ----------
+export const contatoClienteSchema = z.object({
+  id: z.string().min(1),
+  nome: z.string().trim().min(1, "Informe o nome do contato").max(80),
+  telefone: telefoneSchema,
+});
+export type ContatoCliente = z.infer<typeof contatoClienteSchema>;
 export const clienteSchema = z.object({
   ...base,
   nome: z.string().trim().min(3, "Informe o nome completo").max(120),
@@ -77,6 +83,7 @@ export const clienteSchema = z.object({
   email: z.string().trim().email("E-mail inválido").max(160).optional().or(z.literal("")),
   endereco: opc(z.string().trim().max(200)),
   cidade: opc(z.string().trim().max(80)),
+  contatos: z.array(contatoClienteSchema).max(20).default([]),
   observacoes: opc(z.string().trim().max(1000)),
 });
 export type Cliente = z.infer<typeof clienteSchema>;
@@ -105,15 +112,17 @@ export const codigoBarrasSchema = z
   .refine((v) => v === "" || /^[0-9A-Za-z\-.]{4,32}$/.test(v), "Código de barras inválido");
 
 export const categoriasProduto = [
-  "Som / Multimídia",
+  "Som / Multimídia / Rádios",
+  "Módulo e Conforto",
+  "Insulfilme / PPF / Envelopamento",
+  "Acessórios de Vidro e Trava",
   "Alto-falantes",
-  "Módulos / Amplificadores",
-  "Subwoofers / Caixas",
-  "Cabos e conectores",
-  "Acessórios",
+  "Subwoofers / Caixas e Afins",
+  "Cabos / Fios e Conectores",
+  "Acessórios em Geral",
   "Iluminação",
-  "Alarmes / Travas",
-  "Insulfilm / Película",
+  "Reparo e Ajustes",
+  "Mão de Obra",
   "Outros",
 ] as const;
 
@@ -129,11 +138,8 @@ export const produtoSchema = z.object({
   unidade: z.enum(["UN", "PAR", "KIT", "M", "CX"]).default("UN"),
   custo: z.coerce.number().min(0, "Custo inválido").max(1_000_000),
   precoVenda: z.coerce.number().min(0, "Preço inválido").max(1_000_000),
-  quantidade: z.coerce
-    .number()
-    .int("Quantidade deve ser inteira")
-    .min(0, "Estoque não pode ficar negativo"),
-  estoqueMinimo: z.coerce.number().int().min(0).default(1),
+  quantidade: z.coerce.number().min(0, "Estoque não pode ficar negativo"),
+  estoqueMinimo: z.coerce.number().min(0).default(1),
   localizacao: opc(z.string().trim().max(40)),
   ativo: z.boolean().default(true),
   ultimoMovimentoId: z.string().optional(),
@@ -147,10 +153,10 @@ export const movimentoSchema = z.object({
   produtoNome: z.string(),
   codigoBarras: z.string().default(""),
   tipo: z.enum(["entrada", "saida"]),
-  quantidade: z.number().int().positive(),
-  delta: z.number().int(),
-  saldoAnterior: z.number().int().min(0),
-  saldoApos: z.number().int().min(0),
+  quantidade: z.number().positive().refine(Number.isFinite, "Quantidade inválida"),
+  delta: z.number().refine(Number.isFinite, "Quantidade inválida"),
+  saldoAnterior: z.number().min(0).refine(Number.isFinite, "Saldo inválido"),
+  saldoApos: z.number().min(0).refine(Number.isFinite, "Saldo inválido"),
   origem: z.enum(origensMovimento),
   referenciaId: z.string().default(""),
   observacao: z.string().max(300).default(""),
@@ -238,6 +244,9 @@ export type OpcaoGarantia = (typeof opcoesGarantia)[number];
 
 export const opcoesValidade = ["30 dias", "3 meses", "Enquanto durarem os estoques"] as const;
 
+export const tiposAtendimento = ["normal", "retorno", "garantia"] as const;
+export type TipoAtendimento = (typeof tiposAtendimento)[number];
+
 export const ordemSchema = z
   .object({
     ...base,
@@ -262,6 +271,7 @@ export const ordemSchema = z
     checklistSaida: checklistSchema.optional(),
     orcamentoOrigemId: z.string().default(""),
     pago: z.boolean().default(false),
+    tipoAtendimento: z.enum(tiposAtendimento).default("normal"),
   })
   .refine((o) => o.tipo === "orcamento" || o.veiculoId.length > 0, {
     message: "Selecione o veículo da OS",
@@ -274,7 +284,7 @@ export const itemVendaSchema = z.object({
   produtoId: z.string().min(1),
   descricao: z.string().min(1),
   codigoBarras: z.string().default(""),
-  quantidade: z.number().int().positive(),
+  quantidade: z.number().positive(),
   valorUnitario: z.number().min(0),
   custoUnitario: z.number().min(0).default(0),
   garantia: z.string().max(60).default("Sem garantia"),
@@ -318,6 +328,7 @@ export const fornecedorSchema = z.object({
   cnpj: cpfCnpjSchema.optional().or(z.literal("")),
   telefone: opc(z.string().trim().max(20)),
   contato: opc(z.string().trim().max(80)),
+  categoria: opc(z.string().trim().max(60)),
   email: z.string().trim().email("E-mail inválido").optional().or(z.literal("")),
 });
 export type Fornecedor = z.infer<typeof fornecedorSchema>;
@@ -325,8 +336,13 @@ export type Fornecedor = z.infer<typeof fornecedorSchema>;
 export const itemCompraSchema = z.object({
   produtoId: z.string().min(1, "Selecione o produto"),
   descricao: z.string(),
-  quantidade: z.coerce.number().int().positive(),
+  quantidade: z.coerce.number().positive(),
   custoUnitario: z.coerce.number().min(0),
+});
+export const parcelaCompraSchema = z.object({
+  id: z.string().min(1),
+  valor: z.number().positive(),
+  vencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Vencimento inválido"),
 });
 export const compraSchema = z.object({
   ...base,
@@ -340,6 +356,7 @@ export const compraSchema = z.object({
   dataRecebimento: z.string().default(""),
   notaFiscal: z.string().max(60).default(""),
   vencimento: z.string().default(""),
+  parcelas: z.array(parcelaCompraSchema).max(24).default([]),
   formaPagamento: z.enum(formasPagamento).default("Boleto"),
 });
 export type Compra = z.infer<typeof compraSchema>;

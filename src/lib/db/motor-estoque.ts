@@ -4,6 +4,8 @@ import type { EventoAuditoria, Movimento } from "../schemas";
 
 export class EstoqueInsuficienteError extends Error {}
 
+const arred = (n: number) => Number(n.toFixed(2));
+
 /**
  * Regra central de estoque (compartilhada pelos dois adaptadores):
  * agrega os movimentos por produto, recusa saldo negativo e gera um
@@ -17,16 +19,16 @@ export function aplicarMovimentos(
 ): { produtos: PreparedEscrita[]; movimentos: PreparedEscrita[]; auditorias: EventoAuditoria[] } {
   const porProduto = new Map<string, MovEstoque[]>();
   for (const m of movimentos) {
-    if (!Number.isInteger(m.delta) || m.delta === 0) throw new Error("Quantidade de movimento inválida.");
+    if (!Number.isFinite(m.delta) || m.delta === 0) throw new Error("Quantidade de movimento inválida.");
     porProduto.set(m.produtoId, [...(porProduto.get(m.produtoId) ?? []), m]);
   }
   const out = { produtos: [] as PreparedEscrita[], movimentos: [] as PreparedEscrita[], auditorias: [] as EventoAuditoria[] };
   for (const [produtoId, lista] of porProduto) {
     const p = produtosAtuais.get(produtoId);
     if (!p) throw new Error("Produto não encontrado no estoque.");
-    const anterior = Number(p["quantidade"] ?? 0);
-    const delta = lista.reduce((s, m) => s + m.delta, 0);
-    const apos = anterior + delta;
+    const anterior = arred(Number(p["quantidade"] ?? 0));
+    const apos = arred(anterior + lista.reduce((s, m) => s + m.delta, 0));
+    const delta = arred(apos - anterior);
     const nome = String(p["nome"] ?? "");
     if (apos < 0) {
       throw new EstoqueInsuficienteError(`Estoque insuficiente de "${nome}": disponível ${anterior}, solicitado ${-delta}.`);

@@ -144,9 +144,10 @@ function Estoque() {
     const prod = dados.find((p) => p.id === m.produtoId);
     if (!prod) return void toast.error("Produto não encontrado para estornar.");
     const delta = -m.delta;
-    if (prod.quantidade + delta < 0) return void toast.error(`Não dá para estornar: o saldo atual (${prod.quantidade}) ficaria negativo.`);
+    const saldoEstorno = Number((prod.quantidade + delta).toFixed(2));
+    if (saldoEstorno < 0) return void toast.error(`Não dá para estornar: o saldo atual (${prod.quantidade}) ficaria negativo.`);
     const sinal = delta > 0 ? "+" : "";
-    if (!confirm(`Estornar a movimentação de "${m.produtoNome}"?\n\nSerá lançado um ajuste de ${sinal}${delta} (saldo ${prod.quantidade} → ${prod.quantidade + delta}). O registro original continua no histórico.`)) return;
+    if (!confirm(`Estornar a movimentação de "${m.produtoNome}"?\n\nSerá lançado um ajuste de ${sinal}${delta} (saldo ${prod.quantidade} → ${saldoEstorno}). O registro original continua no histórico.`)) return;
     try {
       await gravar({
         autor,
@@ -166,7 +167,7 @@ function Estoque() {
   async function excluirMovimento(m: Movimento) {
     if (!ehProprietaria) return;
     const prod = dados.find((p) => p.id === m.produtoId);
-    const novoSaldo = prod ? prod.quantidade - m.delta : 0;
+    const novoSaldo = prod ? Number((prod.quantidade - m.delta).toFixed(2)) : 0;
     if (prod && novoSaldo < 0) return void toast.error(`Não dá para excluir: o saldo de "${prod.nome}" ficaria negativo (${novoSaldo}).`);
     const sinal = m.delta > 0 ? "+" : "";
     const efeito = prod
@@ -213,7 +214,7 @@ function Estoque() {
         }
       />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat rotulo="Unidades em estoque" valor={String(totais.un)} detalhe={`${lista.length} produtos`} />
+        <Stat rotulo="Unidades em estoque" valor={String(Number(totais.un.toFixed(2)))} detalhe={`${lista.length} produtos`} />
         {verCusto && <Stat rotulo="Valor a custo" valor={brl(totais.custo)} />}
         <Stat rotulo="Valor a preço de venda" valor={brl(totais.venda)} />
         {verCusto && (
@@ -337,7 +338,12 @@ function Estoque() {
                 </div>
               </Campo>
               <Campo rotulo="Marca"><Input value={form.marca} onChange={set("marca")} /></Campo>
-              <Campo rotulo="Categoria"><select className={SEL} value={form.categoria} onChange={set("categoria")}>{categoriasProduto.map((c) => <option key={c}>{c}</option>)}</select></Campo>
+              <Campo rotulo="Categoria">
+  <select className={SEL} value={form.categoria} onChange={set("categoria")}>
+    {form.categoria && !(categoriasProduto as readonly string[]).includes(form.categoria) && <option value={form.categoria}>{form.categoria} (antiga)</option>}
+    {categoriasProduto.map((c) => <option key={c}>{c}</option>)}
+  </select>
+</Campo>
               <Campo rotulo="Unidade de medida"><select className={SEL} value={form.unidade} onChange={set("unidade")}>{UNIDADES.map((u) => <option key={u.valor} value={u.valor}>{u.rotulo}</option>)}</select></Campo>
               <Campo rotulo="Fornecedor">
                 <select
@@ -377,8 +383,8 @@ function Estoque() {
                   </div>
                 );
               })()}
-              <Campo rotulo={form.id ? "Saldo (use ajuste)" : "Saldo inicial"}><Input type="number" value={form.quantidade} disabled={!!form.id} onChange={set("quantidade")} /></Campo>
-              <Campo rotulo="Estoque mínimo"><Input type="number" value={form.estoqueMinimo} onChange={set("estoqueMinimo")} /></Campo>
+              <Campo rotulo={form.id ? "Saldo (use ajuste)" : "Saldo inicial"}><Input type="number" step="0.01" min="0" value={form.quantidade} disabled={!!form.id} onChange={set("quantidade")} /></Campo>
+              <Campo rotulo="Estoque mínimo"><Input type="number" step="0.01" min="0" value={form.estoqueMinimo} onChange={set("estoqueMinimo")} /></Campo>
               <Campo rotulo="Localização" className="sm:col-span-2"><Input value={form.localizacao} onChange={set("localizacao")} /></Campo>
             </div>
           )}
@@ -399,7 +405,7 @@ function Estoque() {
           {ajuste && (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">Saldo atual: {ajuste.p.quantidade}</p>
-              <Campo rotulo="Quantidade (+ entra / − sai)"><Input type="number" value={ajuste.delta} onChange={(e) => setAjuste({ ...ajuste, delta: e.target.value })} /></Campo>
+              <Campo rotulo="Quantidade (+ entra / − sai)"><Input type="number" step="0.01" value={ajuste.delta} onChange={(e) => setAjuste({ ...ajuste, delta: e.target.value })} /></Campo>
               <Campo rotulo="Motivo"><Input value={ajuste.obs} onChange={(e) => setAjuste({ ...ajuste, obs: e.target.value })} /></Campo>
             </div>
           )}
