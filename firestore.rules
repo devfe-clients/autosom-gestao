@@ -53,7 +53,7 @@ service cloud.firestore {
     function produtoValido() {
       let d = request.resource.data;
       return textoOk(d.get('nome', null), 2, 120)
-        && d.get('quantidade', null) is int && d.quantidade >= 0
+        && d.get('quantidade', null) is number && d.quantidade >= 0
         && numOk(d.get('custo', null), 1000000)
         && numOk(d.get('precoVenda', null), 1000000);
     }
@@ -62,11 +62,11 @@ service cloud.firestore {
       return d.get('tipo', null) in ['entrada', 'saida']
         && d.get('origem', null) in ['bipagem', 'compra', 'os', 'pdv', 'ajuste', 'estorno']
         && textoOk(d.get('produtoId', null), 1, 200)
-        && d.get('quantidade', null) is int && d.quantidade > 0
-        && d.get('delta', null) is int
-        && d.get('saldoAnterior', null) is int && d.saldoAnterior >= 0
-        && d.get('saldoApos', null) is int && d.saldoApos >= 0
-        && d.saldoApos == d.saldoAnterior + d.delta
+        && d.get('quantidade', null) is number && d.quantidade > 0
+        && d.get('delta', null) is number
+        && d.get('saldoAnterior', null) is number && d.saldoAnterior >= 0
+        && d.get('saldoApos', null) is number && d.saldoApos >= 0
+        && (d.saldoApos == d.saldoAnterior + d.delta || (d.saldoApos - (d.saldoAnterior + d.delta) >= -0.01 && d.saldoApos - (d.saldoAnterior + d.delta) <= 0.01))
         && d.get('criadoPor', null) == request.auth.uid;
     }
     function valorPago(d) {

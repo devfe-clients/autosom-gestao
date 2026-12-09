@@ -100,7 +100,7 @@ function PDV() {
             ? { colecao: "lancamentos", acao: "criar", detalhe: `A receber venda ${numero} · ${brl(total)} · ${cliente}`, registro: { id: novoId(), tipo: "receber", descricao: `Venda balcão ${numero} · ${cliente}`, valor: total, vencimento, formaPagamento: "PIX", categoria: "Vendas balcão", origem: "pdv", referenciaId: id, clienteId } }
             : { colecao: "lancamentos", acao: "pagamento", detalhe: `Recebido venda ${numero} · ${brl(total)}`, registro: { id: novoId(), tipo: "receber", descricao: `Venda balcão ${numero}${cliente ? ` · ${cliente}` : ""}`, valor: total, vencimento: hojeISO(), pagoEm: agora, formaPagamento: forma, categoria: "Vendas balcão", origem: "pdv", referenciaId: id, baixadoPor: autor.nome, clienteId } },
         ],
-        movimentos: itens.map((i) => ({ produtoId: i.produtoId, delta: -i.quantidade, origem: "pdv" as const, referenciaId: id, observacao: `Venda ${numero}` })),
+        movimentos: itens.map((i) => ({ produtoId: i.produtoId, delta: -Number(i.quantidade.toFixed(2)), origem: "pdv" as const, referenciaId: id, observacao: `Venda ${numero}` })),
       });
       toast.success(`Venda ${numero} concluída${troco ? ` · troco ${brl(troco)}` : ""}`, {
         duration: 10000,
@@ -122,7 +122,7 @@ function PDV() {
           { colecao: "vendas" as const, id: v.id, detalhe: `Venda ${v.numero} excluída` },
           ...vinculados.map((l) => ({ colecao: "lancamentos" as const, id: l.id, detalhe: `Lançamento da venda ${v.numero} excluído` })),
         ],
-        movimentos: existentes.map((i) => ({ produtoId: i.produtoId, delta: i.quantidade, origem: "estorno" as const, referenciaId: v.id, observacao: `Exclusão da venda ${v.numero}` })),
+        movimentos: existentes.map((i) => ({ produtoId: i.produtoId, delta: Number(i.quantidade.toFixed(2)), origem: "estorno" as const, referenciaId: v.id, observacao: `Exclusão da venda ${v.numero}` })),
       });
       toast.success(`Venda ${v.numero} excluída e estoque devolvido`);
     } catch (e) { toast.error(erroMsg(e)); }
@@ -161,9 +161,23 @@ function PDV() {
                   </td>
                   <td className={TD}>
                     <div className="flex items-center gap-1">
-                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setItens(itens.map((x, j) => j === idx ? { ...x, quantidade: Math.max(1, x.quantidade - 1) } : x))}><Minus className="h-3 w-3" /></Button>
-                      {i.quantidade}
-                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => i.quantidade < i.max ? setItens(itens.map((x, j) => j === idx ? { ...x, quantidade: x.quantidade + 1 } : x)) : toast.error("Sem estoque suficiente")}><Plus className="h-3 w-3" /></Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setItens(itens.map((x, j) => j === idx ? { ...x, quantidade: Math.max(0.01, Number((x.quantidade - 1).toFixed(2))) } : x))}><Minus className="h-3 w-3" /></Button>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        className="h-7 w-16 px-1 text-center text-xs"
+                        value={i.quantidade}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          if (val > i.max) {
+                            toast.error(`Estoque máximo disponível: ${i.max}`);
+                            return;
+                          }
+                          setItens(itens.map((x, j) => (j === idx ? { ...x, quantidade: val } : x)));
+                        }}
+                      />
+                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => (Number((i.quantidade + 1).toFixed(2)) <= i.max ? setItens(itens.map((x, j) => j === idx ? { ...x, quantidade: Number((x.quantidade + 1).toFixed(2)) } : x)) : toast.error("Sem estoque suficiente"))}><Plus className="h-3 w-3" /></Button>
                     </div>
                   </td>
                   <td className={TD}>{brl(i.valorUnitario)}</td>

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { brl, centavos, dataHoraBR, totalItem } from "@/lib/calc";
 import { useEmpresa } from "@/lib/empresa";
 import { itensChecklist, type Checklist, type Cliente, type OrdemServico, type Veiculo } from "@/lib/schemas";
+import { BadgeAtendimento } from "./BadgeAtendimento";
 
 // A4 com margem de 10 mm e cores/fundos preservados na impressão (só vale enquanto a tela de OS está aberta)
 const CSS_IMPRESSAO = `
@@ -95,7 +96,10 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
             </div>
           </div>
           <div className="text-right text-xs leading-snug">
-            <p className="text-xl font-extrabold tracking-wide">{isOS ? "ORDEM DE SERVIÇO" : "ORÇAMENTO"}</p>
+            <div className="flex items-center justify-end gap-2">
+              <p className="text-xl font-extrabold tracking-wide">{isOS ? "ORDEM DE SERVIÇO" : "ORÇAMENTO"}</p>
+              {isOS && <BadgeAtendimento tipo={o.tipoAtendimento} />}
+            </div>
             <p className="text-sm font-bold">Nº {o.numero || "(não salva)"}</p>
             <p>Emissão: {dataSimples(o.emissao)}</p>
             <p>Previsão: {dataSimples(o.previsao)}</p>
