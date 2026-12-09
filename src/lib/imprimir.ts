@@ -42,7 +42,7 @@ function imprimirHTML(titulo: string, css: string, corpo: string): boolean {
   const iframe = document.createElement("iframe");
   iframe.className = "iframe-impressao";
   iframe.setAttribute("aria-hidden", "true");
-  iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  iframe.style.cssText = "position:fixed;top:0;left:0;width:100vw;height:100vh;border:0;opacity:0;pointer-events:none;z-index:-9999";
   document.body.appendChild(iframe);
   const doc = iframe.contentDocument;
   const win = iframe.contentWindow;
@@ -59,7 +59,7 @@ function imprimirHTML(titulo: string, css: string, corpo: string): boolean {
   window.setTimeout(() => {
     win.focus();
     win.print();
-  }, 300);
+  }, 50);
   return true;
 }
 
@@ -87,9 +87,15 @@ function svgCodigo(codigo: string): string {
   return svg.outerHTML;
 }
 
-export function imprimirEtiqueta(p: Pick<Produto, "nome" | "codigoBarras" | "precoVenda">, copias = 1): boolean {
-  if (!p.codigoBarras) return false;
-  const um = `<div class="et"><div class="et-nome">${esc(p.nome)}</div>${svgCodigo(p.codigoBarras)}<div class="et-preco">${esc(brl(p.precoVenda))}</div></div>`;
+export function imprimirEtiquetas(itens: { produto: Pick<Produto, "nome" | "codigoBarras" | "precoVenda">; copias: number }[]): boolean {
+  const validos = itens.filter((i) => i.produto.codigoBarras && i.copias > 0);
+  if (!validos.length) return false;
+  const corpo = validos
+    .map(({ produto: p, copias }) => {
+      const um = `<div class="et"><div class="et-nome">${esc(p.nome)}</div>${svgCodigo(p.codigoBarras!)}<div class="et-preco">${esc(brl(p.precoVenda))}</div></div>`;
+      return um.repeat(copias);
+    })
+    .join("");
   const css = `
 @page{size:${ETIQUETA.largura} ${ETIQUETA.altura};margin:0}
 .et{width:${ETIQUETA.largura};height:${ETIQUETA.altura};padding:1.5mm 2mm;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;page-break-after:always}
@@ -98,7 +104,11 @@ export function imprimirEtiqueta(p: Pick<Produto, "nome" | "codigoBarras" | "pre
 .et svg{width:100%;max-height:11mm}
 .et-preco{font-size:13pt;font-weight:bold}
 `;
-  return imprimirHTML(`Etiqueta - ${p.nome}`, css, um.repeat(Math.max(1, copias)));
+  return imprimirHTML("Etiquetas de Produtos", css, corpo);
+}
+
+export function imprimirEtiqueta(p: Pick<Produto, "nome" | "codigoBarras" | "precoVenda">, copias = 1): boolean {
+  return imprimirEtiquetas([{ produto: p, copias }]);
 }
 
 // ---------- Movimentações ----------

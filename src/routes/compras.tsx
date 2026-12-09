@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { MessageCircle, PackageCheck, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { MessageCircle, PackageCheck, Pencil, Plus, Trash2, Undo2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,7 +10,7 @@ import { gravar, novoId, proximoNumero, useColecao } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
 import { meta } from "@/lib/meta";
 import { brl, centavos, dataBR, hojeISO, linkWhatsApp } from "@/lib/calc";
-import { formasPagamento, type Compra, type Fornecedor, type Produto } from "@/lib/schemas";
+import { formasPagamento, type Compra, type Fornecedor, type Produto, type Lancamento, type Movimento } from "@/lib/schemas";
 
 export const Route = createFileRoute("/compras")({
   head: () => meta("Compras", "Pedidos a fornecedores e recebimento de mercadorias."),
@@ -106,6 +106,8 @@ function Compras() {
   const { dados } = useColecao<Compra>("compras");
   const { dados: fornecedores } = useColecao<Fornecedor>("fornecedores");
   const { dados: produtos } = useColecao<Produto>("produtos");
+  const { dados: lancamentos } = useColecao<Lancamento>("lancamentos");
+  const { dados: movimentos } = useColecao<Movimento>("movimentos");
   const [form, setForm] = useState<FormC | null>(null);
   const [nBoletos, setNBoletos] = useState("5");
   const [listaForn, setListaForn] = useState(false);
@@ -169,6 +171,124 @@ function Compras() {
       toast.success("Mercadoria recebida e estoque atualizado");
     } catch (e) { toast.error(erroMsg(e)); }
   }
+
+  async function desfazerRecebimento(c: Compra) {
+    const lancamentosVinculados = lancamentos.filter((l) => l.origem === "compra" && l.referenciaId === c.id);
+    const jaPagos = lancamentosVinculados.filter((l) => Boolean(l.pagoEm) || (l.valorPago ?? 0) > 0);
+    if (jaPagos.length > 0) {
+      return void toast.error(`Não é possível desfazer: há ${jaPagos.length} boleto(s)/conta(s) desta compra já marcado(s) como pago no Financeiro. Reabra o pagamento antes.`);
+    }
+
+    const movsAtivos = movimentos.filter((m) => m.origem === "compra" && m.referenciaId === c.id);
+    const temMovimento = movsAtivos.length > 0;
+
+    if (temMovimento) {
+      for (const item of c.itens) {
+        const prod = produtos.find((p) => p.id === item.produtoId);
+        if (prod && prod.quantidade - item.quantidade < 0) {
+          return void toast.error(`Não dá para desfazer: o saldo de "${prod.nome}" ficaria negativo (${Number((prod.quantidade - item.quantidade).toFixed(2))}).`);
+        }
+      }
+    }
+
+    const msg = temMovimento
+      ? `Desfazer o recebimento da compra ${c.numero}?\n\nO status voltará para "Pedido", a entrada de estoque será estornada e as contas a pagar vinculadas serão canceladas.`
+      : `Desfazer o recebimento da compra ${c.numero}?\n\nO movimento de estoque já foi excluído manualmente. O status voltará para "Pedido" e as contas a pagar vinculadas serão canceladas.`;
+
+    if (!confirm(msg)) return;
+
+    try {
+      await gravar({
+        autor,
+        escritas: [
+          {
+            colecao: "compras",
+            acao: "status",
+            detalhe: `Recebimento da compra ${c.numero} desfeito`,
+            registro: { ...c, status: "Pedido", dataRecebimento: "" },
+          },
+        ],
+        remocoes: [
+          ...lancamentosVinculados.map((l) => ({
+            colecao: "lancamentos" as const,
+            id: l.id,
+            detalhe: `Lançamento da compra ${c.numero} cancelado por estorno de recebimento`,
+          })),
+        ],
+        ...(temMovimento
+          ? {
+              movimentos: c.itens.map((i) => ({
+                produtoId: i.produtoId,
+                delta: -i.quantidade,
+                origem: "estorno" as const,
+                referenciaId: c.id,
+                observacao: `Estorno de recebimento Compra ${c.numero}`,
+              })),
+            }
+          : {}),
+      });
+      toast.success(`Recebimento da compra ${c.numero} desfeito com sucesso`);
+    } catch (e) {
+      toast.error(erroMsg(e));
+    }
+  }
+
+  async function excluirCompra(c: Compra) {
+    if (!pode("excluir")) return;
+    const lancamentosVinculados = lancamentos.filter((l) => l.origem === "compra" && l.referenciaId === c.id);
+    const jaPagos = lancamentosVinculados.filter((l) => Boolean(l.pagoEm) || (l.valorPago ?? 0) > 0);
+    if (jaPagos.length > 0) {
+      return void toast.error(`Não é possível excluir: há ${jaPagos.length} boleto(s)/conta(s) desta compra já marcado(s) como pago no Financeiro. Reabra o pagamento antes.`);
+    }
+
+    const movsAtivos = movimentos.filter((m) => m.origem === "compra" && m.referenciaId === c.id);
+    const temMovimento = movsAtivos.length > 0;
+
+    if (temMovimento && c.status === "Recebida") {
+      for (const item of c.itens) {
+        const prod = produtos.find((p) => p.id === item.produtoId);
+        if (prod && prod.quantidade - item.quantidade < 0) {
+          return void toast.error(`Não dá para excluir: o saldo de "${prod.nome}" ficaria negativo (${Number((prod.quantidade - item.quantidade).toFixed(2))}).`);
+        }
+      }
+    }
+
+    const msg = c.status === "Recebida"
+      ? (temMovimento
+          ? `Excluir a compra ${c.numero} (${c.fornecedorNome}) definitivamente?\n\nO pedido será excluído, o estoque estornado e as contas a pagar canceladas.`
+          : `Excluir a compra ${c.numero} (${c.fornecedorNome}) definitivamente?\n\nO pedido será excluído e as contas a pagar canceladas. (O estoque já havia sido estornado).`)
+      : `Excluir o pedido de compra ${c.numero} (${c.fornecedorNome})?`;
+
+    if (!confirm(msg)) return;
+
+    try {
+      await gravar({
+        autor,
+        remocoes: [
+          { colecao: "compras", id: c.id, detalhe: `Compra ${c.numero} excluída` },
+          ...lancamentosVinculados.map((l) => ({
+            colecao: "lancamentos" as const,
+            id: l.id,
+            detalhe: `Lançamento da compra ${c.numero} excluído`,
+          })),
+        ],
+        ...(temMovimento && c.status === "Recebida"
+          ? {
+              movimentos: c.itens.map((i) => ({
+                produtoId: i.produtoId,
+                delta: -i.quantidade,
+                origem: "estorno" as const,
+                referenciaId: c.id,
+                observacao: `Exclusão de compra recebida ${c.numero}`,
+              })),
+            }
+          : {}),
+      });
+      toast.success(`Compra ${c.numero} excluída`);
+    } catch (e) {
+      toast.error(erroMsg(e));
+    }
+  }
   const setItem = (idx: number, k: keyof ItemF, v: string) => setForm((f) => f && { ...f, itens: f.itens.map((i, j) => {
     if (j !== idx) return i;
     const n = { ...i, [k]: v };
@@ -201,9 +321,19 @@ function Compras() {
               <td className={TD}>{c.numero}</td><td className={TD}>{c.fornecedorNome}</td><td className={TD}>{dataBR(c.dataPedido + "T12:00")}</td>
               <td className={TD}>{c.itens.map((i) => `${i.quantidade}× ${i.descricao}`).join(", ")}</td>
               <td className={TD}>{brl(c.total)}</td><td className={TD}><StatusBadge status={c.status} /></td>
-              <td className={`${TD} whitespace-nowrap`}>
+              <td className={`${TD} whitespace-nowrap text-right`}>
                 <Button size="icon" variant="ghost" title="Enviar pedido por WhatsApp" onClick={() => pedirPorWhatsApp(c)}><MessageCircle className="h-4 w-4" /></Button>
                 {c.status === "Pedido" && <Button size="sm" onClick={() => void receber(c)}><PackageCheck className="mr-1 h-4 w-4" />Receber</Button>}
+                {c.status === "Recebida" && (
+                  <Button size="icon" variant="ghost" title="Desfazer recebimento (voltar para Pedido)" onClick={() => void desfazerRecebimento(c)}>
+                    <Undo2 className="h-4 w-4 text-muted-foreground hover:text-foreground" />
+                  </Button>
+                )}
+                {pode("excluir") && (
+                  <Button size="icon" variant="ghost" title="Excluir compra" className="text-destructive hover:text-destructive" onClick={() => void excluirCompra(c)}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
               </td>
             </tr>
           ))}
