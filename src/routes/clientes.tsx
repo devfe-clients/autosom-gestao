@@ -38,7 +38,7 @@ function Clientes() {
   const { dados: veiculos } = useColecao<Veiculo>("veiculos");
   const { dados: vendas } = useColecao<Venda>("vendas");
   const { dados: ordens } = useColecao<OrdemServico>("ordens");
-  const { dados: lancamentos } = useColecao<Lancamento>("lancamentos", usuario?.perfil === "proprietaria");
+  const { dados: lancamentos } = useColecao<Lancamento>("lancamentos");
   const [historico, setHistorico] = useState<Cliente | null>(null);
   const [busca, setBusca] = useState("");
   const [form, setForm] = useState<(typeof VAZIO & { id?: string; criadoEm?: string }) | null>(null);
