@@ -4,7 +4,7 @@ import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CodigoBarras } from "@/components/app/CodigoBarras";
-import { PageHeader, Tabela, TD } from "@/components/app/kit";
+import { PageHeader, SEL, Tabela, TD } from "@/components/app/kit";
 import { useColecao } from "@/lib/db";
 import { meta } from "@/lib/meta";
 import { brl } from "@/lib/calc";
@@ -15,6 +15,8 @@ export const Route = createFileRoute("/etiquetas")({
   head: () => meta("Etiquetas", "Impressão de etiquetas com código de barras."),
   component: Etiquetas,
 });
+
+const QTDS = Array.from({ length: 51 }, (_, i) => i);
 
 function Etiquetas() {
   const { dados } = useColecao<Produto>("produtos");
@@ -62,19 +64,23 @@ function Etiquetas() {
               <td className={`${TD} font-mono text-xs`}>{p.codigoBarras}</td>
               <td className={TD}>{brl(p.precoVenda)}</td>
               <td className={TD}>
-                <Input
-                  type="number"
-                  min={0}
-                  className="w-24"
-                  value={qtd[p.id] ?? 0}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) =>
-                    setQtd({
-                      ...qtd,
-                      [p.id]: Math.max(0, Math.min(200, Number(e.target.value) || 0)),
-                    })
-                  }
-                />
+                <div className="w-24">
+                  <select
+                    className={SEL}
+                    value={qtd[p.id] ?? 0}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      setQtd((q) => ({ ...q, [p.id]: n }));
+                    }}
+                    aria-label={`Quantidade de etiquetas de ${p.nome}`}
+                  >
+                    {QTDS.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </td>
             </tr>
           ))}
