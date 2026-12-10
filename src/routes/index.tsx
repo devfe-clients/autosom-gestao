@@ -18,9 +18,9 @@ import { Button } from "@/components/ui/button";
 import { PageHeader, Stat, StatusBadge, Tabela, TD } from "@/components/app/kit";
 import { useColecao } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
-import { brl, dataBR, somaItens } from "@/lib/calc";
-import { pago, restante } from "@/lib/financeiro";
-import type { Cliente, Lancamento, OrdemServico, Produto, Veiculo } from "@/lib/schemas";
+import { brl, centavos, dataBR, somaItens } from "@/lib/calc";
+import { atendimentosDoPeriodo, hojeLocal, pago, restante, resumoVendas } from "@/lib/financeiro";
+import type { Cliente, Lancamento, OrdemServico, Produto, Venda, Veiculo } from "@/lib/schemas";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -43,6 +43,7 @@ function Painel() {
   const { dados: clientes } = useColecao<Cliente>("clientes");
   const { dados: veiculos } = useColecao<Veiculo>("veiculos");
   const { dados: lancamentos } = useColecao<Lancamento>("lancamentos");
+  const { dados: vendas } = useColecao<Venda>("vendas");
 
   const verFinanceiro = pode("financeiro");
   const mesAtual = new Date().toISOString().slice(0, 7);
@@ -73,6 +74,14 @@ function Painel() {
   const aPagarMes = lancamentosMes
     .filter((l) => l.tipo === "pagar")
     .reduce((s, l) => s + restante(l), 0);
+
+  // Resumo de hoje (dia no fuso local)
+  const hoje = hojeLocal();
+  const resumoHoje = resumoVendas(lancamentos, ordens, vendas, hoje, hoje);
+  const semPagarHoje = atendimentosDoPeriodo(ordens, hoje, hoje).filter((o) => !o.pago);
+  const totalSemPagarHoje = centavos(
+    semPagarHoje.reduce((s, o) => s + somaItens(o.itens) - (o.descontoGeral || 0), 0),
+  );
 
   // Auxiliares para nomes
   const getCliente = (id: string) => clientes.find((c) => c.id === id)?.nome ?? "—";
@@ -157,6 +166,42 @@ function Painel() {
           icone={<AlertTriangle className="h-4 w-4 text-destructive" />}
         />
       </div>
+
+      {/* Hoje na empresa (Dona / Gestão) */}
+      {verFinanceiro && (
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm">
+          <div className="mb-4 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Wallet className="h-5 w-5 text-primary" />
+              <h2 className="text-base font-bold tracking-wide">Hoje na Empresa</h2>
+            </div>
+            <Button asChild variant="ghost" size="sm" className="text-xs">
+              <Link to="/financeiro">
+                Ver atendimentos do dia
+                <ArrowRight className="ml-1 h-3.5 w-3.5" />
+              </Link>
+            </Button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <Stat rotulo="Bruto (entrou)" valor={brl(resumoHoje.bruto)} detalhe={`${resumoHoje.qtd} OS/vendas pagas`} />
+            <Stat rotulo="Peças" valor={brl(resumoHoje.pecas)} detalhe={`Custo: ${brl(resumoHoje.custo)}`} />
+            <Stat rotulo="Serviços" valor={brl(resumoHoje.servicos)} />
+            <Stat rotulo="Líquido (lucro)" valor={brl(resumoHoje.liquido)} detalhe="Bruto − custo das peças" tom="ok" />
+            <Stat rotulo="Sem pagar" valor={brl(totalSemPagarHoje)} detalhe={`${semPagarHoje.length} OS em aberto hoje`} tom="alerta" />
+          </div>
+          {Object.keys(resumoHoje.formas).length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2 text-sm">
+              {Object.entries(resumoHoje.formas)
+                .sort((a, b) => b[1] - a[1])
+                .map(([f, v]) => (
+                  <span key={f} className="rounded-md border px-2 py-1">
+                    <strong>{f}</strong> {brl(v)}
+                  </span>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 3. Indicadores Financeiros do Mês (Dona / Gestão) */}
       {verFinanceiro && (
