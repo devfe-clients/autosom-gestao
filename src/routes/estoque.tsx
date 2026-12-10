@@ -46,20 +46,55 @@ const PERIODOS: { id: PeriodoId; rotulo: string }[] = [
   { id: "intervalo", rotulo: "Período (de / até)" },
 ];
 
-/** Campo de moeda com prefixo R$: o usuário digita só números e o valor entra em centavos (ex.: 1250 vira 12,50). */
+/** Campo de moeda estilo Excel: digita 10 e já vale R$ 10,00. Centavos apenas se digitar vírgula ou ponto. */
 function MoedaInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const num = Number(value) || 0;
+  const formatarVisual = (val: string) => {
+    const n = Number(String(val).replace(",", "."));
+    if (!isNaN(n) && n > 0) {
+      return n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    return "";
+  };
+
+  const [texto, setTexto] = useState(() => formatarVisual(value));
+
+  useEffect(() => {
+    setTexto(formatarVisual(value));
+  }, [value]);
+
   return (
     <div className="relative">
       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">R$</span>
       <Input
-        inputMode="numeric"
-        className="pl-10 text-right font-semibold"
-        value={num.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        inputMode="decimal"
+        placeholder="0,00"
+        className="pl-10 font-semibold"
+        value={texto}
         onFocus={(e) => e.target.select()}
         onChange={(e) => {
-          const valor = Number(e.target.value.replace(/\D/g, "")) / 100;
-          if (valor <= 1_000_000) onChange(valor.toFixed(2));
+          let t = e.target.value.replace(/[^0-9.,]/g, "").replace(".", ",");
+          const partes = t.split(",");
+          if (partes.length > 2) {
+            t = `${partes[0]},${partes.slice(1).join("")}`;
+          }
+          setTexto(t);
+          const limpo = t.replace(",", ".");
+          const num = Number(limpo);
+          if (!isNaN(num) && num <= 1_000_000) {
+            onChange(limpo);
+          } else if (t === "") {
+            onChange("0");
+          }
+        }}
+        onBlur={() => {
+          const num = Number(texto.replace(",", "."));
+          if (!isNaN(num) && num > 0) {
+            setTexto(num.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+            onChange(num.toFixed(2));
+          } else {
+            setTexto("");
+            onChange("0");
+          }
         }}
       />
     </div>
@@ -95,7 +130,22 @@ function Estoque() {
     const atual = dados.find((p) => p.id === form.id);
     if (form.codigoBarras && dados.some((p) => p.codigoBarras === form.codigoBarras && p.id !== form.id)) return void toast.error("Código de barras já usado em outro produto.");
     try {
-      await gravar({ autor, escritas: [{ colecao: "produtos", registro: { ...atual, ...form, id: form.id ?? novoId(), quantidade: atual ? atual.quantidade : form.quantidade, ativo: true } }] });
+      await gravar({
+        autor,
+        escritas: [{
+          colecao: "produtos",
+          registro: {
+            ...atual,
+            ...form,
+            id: form.id ?? novoId(),
+            custo: Number(String(form.custo).replace(",", ".")) || 0,
+            precoVenda: Number(String(form.precoVenda).replace(",", ".")) || 0,
+            quantidade: atual ? atual.quantidade : Number(String(form.quantidade).replace(",", ".")) || 0,
+            estoqueMinimo: Number(String(form.estoqueMinimo).replace(",", ".")) || 1,
+            ativo: true,
+          },
+        }],
+      });
       toast.success("Produto salvo");
       setForm(null);
     } catch (e) { toast.error(erroMsg(e)); }
