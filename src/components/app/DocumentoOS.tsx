@@ -61,6 +61,7 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
 }) {
   const EMPRESA = useEmpresa();
   const isOS = o.tipo === "os";
+  const mostrarGarantiaGeral = !isOS || (!!o.garantia && o.garantia !== "Sem garantia");
   const validadeTexto = !o.validade
     ? `Este orçamento é válido por ${o.validadeDias} dias a partir da emissão.`
     : o.validade === "Enquanto durarem os estoques"
@@ -198,6 +199,7 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
             <thead>
               <tr className="border-b border-neutral-400 text-left">
                 <th className="py-1">Descrição</th>
+                <th className="w-28 py-1 pr-2 text-left">Garantia</th>
                 <th className="w-12 py-1 text-right">Qtd</th>
                 <th className="w-24 py-1 text-right">Valor unit.</th>
                 <th className="w-24 py-1 text-right">Total</th>
@@ -206,7 +208,7 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
             <tbody>
               {o.itens.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-2 text-center text-neutral-500">Nenhum item lançado.</td>
+                  <td colSpan={5} className="py-2 text-center text-neutral-500">Nenhum item lançado.</td>
                 </tr>
               ) : (
                 o.itens.map((i) => (
@@ -215,6 +217,7 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
                       {i.descricao}
                       <span className="ml-1 text-[10px] text-neutral-500">({i.tipo === "produto" ? "peça" : "serviço"})</span>
                     </td>
+                    <td className="py-1 pr-2 text-left">{i.garantia || "—"}</td>
                     <td className="py-1 text-right">{i.quantidade}</td>
                     <td className="py-1 text-right">{brl(i.valorUnitario)}</td>
                     <td className="py-1 text-right">{brl(totalItem(i))}</td>
@@ -240,9 +243,11 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
             )}
           </div>
         </Quadro>
-        <Quadro titulo={isOS ? "Garantia" : "Validade"}>
-          {isOS ? <p>Garantia: {o.garantia || "3 meses"}</p> : <p>{validadeTexto}</p>}
-        </Quadro>
+        {mostrarGarantiaGeral && (
+          <Quadro titulo={isOS ? "Garantia geral" : "Validade"}>
+            {isOS ? <p>Garantia: {o.garantia}</p> : <p>{validadeTexto}</p>}
+          </Quadro>
+        )}
         <div className="mt-12 grid break-inside-avoid grid-cols-3 gap-8 text-center text-xs">
           {assinaturas.map((a) => (
             <div key={a.titulo}>

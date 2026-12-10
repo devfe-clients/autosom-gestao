@@ -43,7 +43,7 @@ export const Route = createFileRoute("/os/$id")({
 
 type O = Omit<OrdemServico, "id"> & { id: string };
 const checkVazio = (): Checklist => ({ itens: {}, combustivel: "1/2", km: 0, tensaoBateria: "", pertences: "", observacoes: "", responsavel: "", dataHora: "", fotos: [] });
-const novaOrdem = (id: string): O => ({ id: novoId(), numero: "", tipo: id === "nova-os" ? "os" : "orcamento", clienteId: "", veiculoId: "", status: "Aberta", situacaoOrcamento: "Pendente", emissao: new Date().toISOString(), previsao: "", validadeDias: 30, validade: "30 dias", servicoSolicitado: "", observacoes: "", garantia: "3 meses", garantiaDias: 90, tecnico: "", itens: [], descontoGeral: 0, orcamentoOrigemId: "", pago: false, formaPagamento: "", tipoAtendimento: "normal", checklistEntrada: checkVazio() });
+const novaOrdem = (id: string): O => ({ id: novoId(), numero: "", tipo: id === "nova-os" ? "os" : "orcamento", clienteId: "", veiculoId: "", status: "Aberta", situacaoOrcamento: "Pendente", emissao: new Date().toISOString(), previsao: "", validadeDias: 30, validade: "30 dias", servicoSolicitado: "", observacoes: "", garantia: "Sem garantia", garantiaDias: 90, tecnico: "", itens: [], descontoGeral: 0, orcamentoOrigemId: "", pago: false, formaPagamento: "", tipoAtendimento: "normal", checklistEntrada: checkVazio() });
 
 const ABAS = [
   { id: "dados", rotulo: "Dados" },
@@ -304,7 +304,7 @@ function Editor() {
   function addProduto() {
     const p = produtos.find((x) => x.id === prodSel);
     if (!p || !o) return;
-    up({ itens: [...o.itens, { id: novoId(), tipo: "produto", produtoId: p.id, descricao: p.nome, quantidade: 1, valorUnitario: p.precoVenda, custoUnitario: p.custo, desconto: 0, baixado: false }] });
+    up({ itens: [...o.itens, { id: novoId(), tipo: "produto", produtoId: p.id, descricao: p.nome, quantidade: 1, valorUnitario: p.precoVenda, custoUnitario: p.custo, desconto: 0, baixado: false, garantia: "Sem garantia" }] });
     setProdSel("");
   }
   const ck = o.checklistEntrada ?? checkVazio();
@@ -363,7 +363,7 @@ function Editor() {
         <Campo rotulo="Previsão"><Input type="date" value={o.previsao} onChange={(e) => up({ previsao: e.target.value })} /></Campo>
         {isOS ? (
           <Campo rotulo="Garantia">
-            <select className={SEL} value={o.garantia || "3 meses"} onChange={(e) => up({ garantia: e.target.value })}>
+            <select className={SEL} value={o.garantia || "Sem garantia"} onChange={(e) => up({ garantia: e.target.value })}>
               {opcoesGarantia.map((g) => <option key={g} value={g}>{g}</option>)}
             </select>
           </Campo>
@@ -453,17 +453,20 @@ function Editor() {
         <h2 className="mb-3 font-display text-lg font-bold">Serviços e peças</h2>
         <div className="space-y-2">
           {o.itens.map((i, idx) => (
-            <div key={i.id} className="grid grid-cols-[1fr_70px_110px_100px_40px] items-center gap-2 text-sm">
+            <div key={i.id} className="grid grid-cols-[1fr_70px_110px_130px_100px_40px] items-center gap-2 text-sm">
               <Input value={i.descricao} disabled={i.tipo === "produto"} onChange={(e) => upItem(idx, { descricao: e.target.value })} />
               <Input type="number" step="0.01" min="0" value={i.quantidade} disabled={i.baixado} onChange={(e) => upItem(idx, { quantidade: Number(e.target.value) })} />
               <Input type="number" step="0.01" value={i.valorUnitario} onChange={(e) => upItem(idx, { valorUnitario: Number(e.target.value) })} />
+              <select className={SEL} value={i.garantia || "Sem garantia"} onChange={(e) => upItem(idx, { garantia: e.target.value })}>
+                {opcoesGarantia.map((g) => <option key={g} value={g}>{g}</option>)}
+              </select>
               <span className="text-right">{brl(totalItem(i))}{i.baixado && <span className="block text-[10px] text-success">baixado</span>}</span>
               <Button size="icon" variant="ghost" disabled={i.baixado} onClick={() => up({ itens: o.itens.filter((_, j) => j !== idx) })}><Trash2 className="h-4 w-4" /></Button>
             </div>
           ))}
         </div>
         <div className="nao-imprimir mt-3 flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" onClick={() => up({ itens: [...o.itens, { id: novoId(), tipo: "servico", produtoId: "", descricao: "Mão de obra", quantidade: 1, valorUnitario: 0, custoUnitario: 0, desconto: 0, baixado: false }] })}><Plus className="mr-1 h-4 w-4" />Serviço</Button>
+          <Button size="sm" variant="secondary" onClick={() => up({ itens: [...o.itens, { id: novoId(), tipo: "servico", produtoId: "", descricao: "Mão de obra", quantidade: 1, valorUnitario: 0, custoUnitario: 0, desconto: 0, baixado: false, garantia: "Sem garantia" }] })}><Plus className="mr-1 h-4 w-4" />Serviço</Button>
           <select className={`${SEL} w-64`} value={prodSel} onChange={(e) => setProdSel(e.target.value)}><option value="">Peça do estoque…</option>{produtos.map((p) => <option key={p.id} value={p.id}>{p.nome} ({p.quantidade})</option>)}</select>
           <Button size="sm" variant="secondary" disabled={!prodSel} onClick={addProduto}>Adicionar peça</Button>
         </div>

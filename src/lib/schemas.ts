@@ -178,6 +178,7 @@ export const itemOSSchema = z.object({
   custoUnitario: z.coerce.number().min(0).default(0),
   desconto: z.coerce.number().min(0).default(0),
   baixado: z.boolean().default(false),
+  garantia: z.string().default(""),
 });
 export type ItemOS = z.infer<typeof itemOSSchema>;
 
