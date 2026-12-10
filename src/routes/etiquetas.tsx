@@ -67,6 +67,7 @@ function Etiquetas() {
                   min={0}
                   className="w-24"
                   value={qtd[p.id] ?? 0}
+                  onFocus={(e) => e.target.select()}
                   onChange={(e) =>
                     setQtd({
                       ...qtd,
