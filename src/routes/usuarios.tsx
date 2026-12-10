@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Building2, KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
+import { Building2, KeyRound, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -24,7 +24,29 @@ function Usuarios() {
   const empresaAtual = useEmpresa();
   const [form, setForm] = useState<{ nome: string; email: string; senha: string; perfil: Perfil; cargo: string; podeVerCusto: boolean } | null>(null);
   const [editando, setEditando] = useState<{ id: string; nome: string; email: string; perfil: Perfil; cargo: string; podeVerCusto: boolean } | null>(null);
+  const [permissoesModal, setPermissoesModal] = useState<Usuario | null>(null);
   const [formEmpresa, setFormEmpresa] = useState<DadosEmpresa | null>(null);
+
+  async function salvarPermissoes() {
+    if (!permissoesModal) return;
+    try {
+      await gravar({
+        autor,
+        escritas: [
+          {
+            colecao: "usuarios",
+            acao: "alterar",
+            detalhe: `Atualizou permissões operacionais de ${permissoesModal.nome}`,
+            registro: permissoesModal,
+          },
+        ],
+      });
+      toast.success(`Funções de ${permissoesModal.nome} atualizadas com sucesso`);
+      setPermissoesModal(null);
+    } catch (e) {
+      toast.error(erroMsg(e));
+    }
+  }
 
   async function salvarDadosEmpresa() {
     if (!formEmpresa) return;
@@ -132,21 +154,48 @@ function Usuarios() {
           </div>
         }
       />
-      <Tabela cab={["Nome", "E-mail", "Perfil", "Cargo", "Ver Custo", "Situação", ""]}>
+      <Tabela cab={["Nome", "E-mail", "Perfil", "Cargo", "Permissões", "Situação", ""]}>
         {dados.map((u) => (
           <tr key={u.id}>
             <td className={TD}>{u.nome}</td><td className={TD}>{u.email}</td><td className={TD}>{NOME_PERFIL[u.perfil]}</td><td className={TD}>{u.cargo || "—"}</td>
             <td className={TD}>
               {u.perfil === "proprietaria" ? (
-                <span className="text-xs font-semibold text-muted-foreground">Sempre liberado</span>
+                <span className="text-xs font-semibold text-muted-foreground">Acesso Total</span>
               ) : (
-                <Button size="sm" variant={u.podeVerCusto ? "default" : "outline"} onClick={() => void alternarCusto(u)}>
-                  {u.podeVerCusto ? "Liberado" : "Oculto"}
-                </Button>
+                <div className="flex flex-wrap gap-1">
+                  {u.podeAjustarEstoque && (
+                    <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                      Ajuste
+                    </span>
+                  )}
+                  {u.podeExcluir && (
+                    <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] font-semibold text-destructive">
+                      Excluir
+                    </span>
+                  )}
+                  {u.podeVerCusto && (
+                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                      Custo
+                    </span>
+                  )}
+                  {!u.podeAjustarEstoque && !u.podeExcluir && !u.podeVerCusto && (
+                    <span className="text-xs text-muted-foreground">Padrão</span>
+                  )}
+                </div>
               )}
             </td>
             <td className={TD}>{u.ativo ? "Ativo" : "Inativo"}</td>
             <td className={`${TD} whitespace-nowrap text-right space-x-1`}>
+              {usuario?.perfil === "proprietaria" && u.perfil !== "proprietaria" && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  title="Gerenciar funções e permissões"
+                  onClick={() => setPermissoesModal(u)}
+                >
+                  <ShieldCheck className="h-4 w-4 mr-1 text-primary" /> Funções
+                </Button>
+              )}
               {usuario?.perfil === "proprietaria" && (
                 <Button
                   size="sm"
@@ -252,6 +301,79 @@ function Usuarios() {
               </Button>
             )}
             <Button onClick={() => void salvarEdicao()}>Salvar alterações</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!permissoesModal} onOpenChange={(v) => !v && setPermissoesModal(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Funções liberadas · {permissoesModal?.nome}</DialogTitle>
+          </DialogHeader>
+          {permissoesModal && (
+            <div className="space-y-4 py-1">
+              <p className="text-xs text-muted-foreground">
+                Marque quais ações operacionais você quer liberar especificamente para {permissoesModal.nome}:
+              </p>
+              <div className="space-y-3 rounded-lg border p-4 bg-muted/20">
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 rounded border-input text-primary"
+                    checked={permissoesModal.podeAjustarEstoque ?? false}
+                    onChange={(e) =>
+                      setPermissoesModal({ ...permissoesModal, podeAjustarEstoque: e.target.checked })
+                    }
+                  />
+                  <div>
+                    <span className="text-sm font-semibold text-foreground">Ajustar saldo no estoque</span>
+                    <p className="text-xs text-muted-foreground">
+                      Permite corrigir a quantidade de produtos com motivo e registro em auditoria.
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 rounded border-input text-primary"
+                    checked={permissoesModal.podeExcluir ?? false}
+                    onChange={(e) =>
+                      setPermissoesModal({ ...permissoesModal, podeExcluir: e.target.checked })
+                    }
+                  />
+                  <div>
+                    <span className="text-sm font-semibold text-foreground">Excluir produtos, OS e cadastros</span>
+                    <p className="text-xs text-muted-foreground">
+                      Permite apagar mercadorias cadastradas erradas, ordens de serviço sem financeiro e clientes.
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 rounded border-input text-primary"
+                    checked={permissoesModal.podeVerCusto ?? false}
+                    onChange={(e) =>
+                      setPermissoesModal({ ...permissoesModal, podeVerCusto: e.target.checked })
+                    }
+                  />
+                  <div>
+                    <span className="text-sm font-semibold text-foreground">Ver custos e lucros no estoque</span>
+                    <p className="text-xs text-muted-foreground">
+                      Permite ver quanto foi pago pelo produto e a porcentagem de margem de lucro.
+                    </p>
+                  </div>
+                </label>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPermissoesModal(null)}>
+              Cancelar
+            </Button>
+            <Button onClick={() => void salvarPermissoes()}>Salvar funções</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

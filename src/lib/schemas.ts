@@ -428,6 +428,8 @@ export const usuarioSchema = z.object({
   cargo: z.string().trim().max(60).default(""),
   ativo: z.boolean().default(true),
   podeVerCusto: z.boolean().default(false),
+  podeAjustarEstoque: z.boolean().default(false),
+  podeExcluir: z.boolean().default(false),
   senhaLocal: z.string().optional(),
 });
 export type Usuario = z.infer<typeof usuarioSchema>;

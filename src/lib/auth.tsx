@@ -17,7 +17,15 @@ import { semearLocal } from "./seed";
 import { pode as podePerfil, type Permissao } from "./permissoes";
 import type { Perfil, Usuario } from "./schemas";
 
-export type Sessao = { uid: string; nome: string; email: string; perfil: Perfil; podeVerCusto?: boolean };
+export type Sessao = {
+  uid: string;
+  nome: string;
+  email: string;
+  perfil: Perfil;
+  podeVerCusto?: boolean;
+  podeAjustarEstoque?: boolean;
+  podeExcluir?: boolean;
+};
 
 type Ctx = {
   usuario: Sessao | null;
@@ -27,7 +35,16 @@ type Ctx = {
   entrar: (email: string, senha: string) => Promise<void>;
   sair: () => Promise<void>;
   redefinirSenha: (email: string) => Promise<void>;
-  criarUsuario: (dados: { nome: string; email: string; senha: string; perfil: Perfil; cargo: string; podeVerCusto?: boolean }) => Promise<void>;
+  criarUsuario: (dados: {
+    nome: string;
+    email: string;
+    senha: string;
+    perfil: Perfil;
+    cargo: string;
+    podeVerCusto?: boolean;
+    podeAjustarEstoque?: boolean;
+    podeExcluir?: boolean;
+  }) => Promise<void>;
 };
 
 const AuthContext = createContext<Ctx | null>(null);
@@ -42,7 +59,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       semearLocal();
       const uid = window.localStorage.getItem(CHAVE_LOCAL);
       const u = lerLocal<Usuario>("usuarios").find((x) => x.id === uid && x.ativo);
-      setUsuario(u ? { uid: u.id, nome: u.nome, email: u.email, perfil: u.perfil, podeVerCusto: u.podeVerCusto } : null);
+      setUsuario(
+        u
+          ? {
+              uid: u.id,
+              nome: u.nome,
+              email: u.email,
+              perfil: u.perfil,
+              podeVerCusto: u.podeVerCusto,
+              podeAjustarEstoque: u.podeAjustarEstoque,
+              podeExcluir: u.podeExcluir,
+            }
+          : null,
+      );
       setCarregando(false);
       return;
     }
@@ -59,7 +88,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await signOut(auth!);
         setUsuario(null);
       } else {
-        setUsuario({ uid: user.uid, nome: dados.nome, email: dados.email, perfil: dados.perfil, podeVerCusto: dados.podeVerCusto });
+        setUsuario({
+          uid: user.uid,
+          nome: dados.nome,
+          email: dados.email,
+          perfil: dados.perfil,
+          podeVerCusto: dados.podeVerCusto,
+          podeAjustarEstoque: dados.podeAjustarEstoque,
+          podeExcluir: dados.podeExcluir,
+        });
       }
       setCarregando(false);
     });
@@ -74,6 +111,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       pode: (p) => {
         if (p === "ver-custo") {
           return usuario?.perfil === "proprietaria" || Boolean(usuario?.podeVerCusto);
+        }
+        if (p === "ajustar-estoque") {
+          return usuario?.perfil === "proprietaria" || Boolean(usuario?.podeAjustarEstoque);
+        }
+        if (p === "excluir") {
+          return usuario?.perfil === "proprietaria" || Boolean(usuario?.podeExcluir);
         }
         return podePerfil(usuario?.perfil, p);
       },
@@ -108,7 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!auth) throw new Error("Disponível apenas com o Firebase configurado.");
         await sendPasswordResetEmail(auth, e);
       },
-      async criarUsuario({ nome, email, senha, perfil, cargo, podeVerCusto = false }) {
+      async criarUsuario({ nome, email, senha, perfil, cargo, podeVerCusto = false, podeAjustarEstoque = false, podeExcluir = false }) {
         if (!usuario || usuario.perfil !== "proprietaria") throw new Error("Apenas a proprietária cadastra usuários.");
         if (senha.length < 6) throw new Error("A senha precisa ter ao menos 6 caracteres.");
         let id = novoId();
@@ -127,7 +170,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           escritas: [
             {
               colecao: "usuarios",
-              registro: { id, nome, email: email.trim().toLowerCase(), perfil, cargo, ativo: true, podeVerCusto, ...(auth ? {} : { senhaLocal: senha }) },
+              registro: {
+                id,
+                nome,
+                email: email.trim().toLowerCase(),
+                perfil,
+                cargo,
+                ativo: true,
+                podeVerCusto,
+                podeAjustarEstoque,
+                podeExcluir,
+                ...(auth ? {} : { senhaLocal: senha }),
+              },
             },
           ],
         });

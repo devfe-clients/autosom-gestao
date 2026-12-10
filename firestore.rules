@@ -18,6 +18,9 @@ service cloud.firestore {
     function ehDona() {
       return usuarioAtivo() && docUsuario().data.get('perfil', '') == 'proprietaria';
     }
+    function podeExcluir() {
+      return ehDona() || (usuarioAtivo() && docUsuario().data.get('podeExcluir', false) == true);
+    }
     function textoOk(v, min, max) {
       return v is string && v.size() >= min && v.size() <= max;
     }
@@ -165,13 +168,13 @@ service cloud.firestore {
       allow read: if usuarioAtivo();
       allow create: if usuarioAtivo() && movimentoValido();
       allow update: if false;
-      allow delete: if ehDona();               // exclusão definitiva de movimentação de teste/erro
+      allow delete: if podeExcluir();          // exclusão definitiva de movimentação de teste/erro
     }
 
     match /produtos/{id} {
       allow read: if usuarioAtivo();
       allow create, update: if usuarioAtivo() && produtoValido() && carimboOk();   // quantidade nunca negativa
-      allow delete: if ehDona();
+      allow delete: if podeExcluir();
     }
 
     match /lancamentos/{id} {
@@ -200,7 +203,7 @@ service cloud.firestore {
     match /{colecao}/{id} {
       allow read: if usuarioAtivo() && !(colecao in colecoesEspeciais());
       allow create, update: if usuarioAtivo() && carimboOk() && !(colecao in colecoesEspeciais());
-      allow delete: if ehDona() && !(colecao in colecoesEspeciais());
+      allow delete: if podeExcluir() && !(colecao in colecoesEspeciais());
     }
   }
 }

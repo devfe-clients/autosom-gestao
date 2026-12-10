@@ -56,7 +56,7 @@ function Editor() {
   const { id } = Route.useParams();
   const nav = useNavigate();
   const { t } = Route.useSearch();
-  const { autor, usuario } = useAuth();
+  const { autor, pode, usuario } = useAuth();
   const { dados: ordens, carregando } = useColecao<OrdemServico>("ordens");
   const { dados: clientes } = useColecao<Cliente>("clientes");
   const { dados: veiculos } = useColecao<Veiculo>("veiculos");
@@ -212,9 +212,13 @@ function Editor() {
   }
   const ehProprietaria = usuario?.perfil === "proprietaria";
   async function excluirOrdem() {
-    if (!o || !salvo || !ehProprietaria) return;
-    const baixadas = o.itens.filter((i) => i.tipo === "produto" && i.produtoId && i.baixado && produtos.some((p) => p.id === i.produtoId));
+    if (!o || !salvo || (!ehProprietaria && !pode("excluir"))) return;
     const financeiros = lancamentos.filter((l) => l.origem === "os" && l.referenciaId === o.id);
+    if (financeiros.length > 0 && !ehProprietaria) {
+      toast.error("Esta OS já possui lançamento financeiro vinculado e só pode ser excluída pela proprietária.");
+      return;
+    }
+    const baixadas = o.itens.filter((i) => i.tipo === "produto" && i.produtoId && i.baixado && produtos.some((p) => p.id === i.produtoId));
     const aviso = [
       `Excluir ${isOS ? "a OS" : "o orçamento"} ${o.numero}? Isso não pode ser desfeito.`,
       baixadas.length ? `${baixadas.length} peça(s) baixada(s) voltam para o estoque.` : "",
@@ -257,7 +261,7 @@ function Editor() {
             <Button variant="secondary" disabled title={salvo ? "Cliente sem telefone válido" : "Salve antes de enviar"}><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>
           )}
           {!isOS && salvo && o.situacaoOrcamento !== "Convertido" && <Button variant="secondary" onClick={() => void converter()}>Converter em OS</Button>}
-          {ehProprietaria && salvo && <Button variant="destructive" onClick={() => void excluirOrdem()}><Trash2 className="mr-1 h-4 w-4" />Excluir</Button>}
+          {(ehProprietaria || pode("excluir")) && salvo && <Button variant="destructive" onClick={() => void excluirOrdem()}><Trash2 className="mr-1 h-4 w-4" />Excluir</Button>}
           <Button onClick={() => void salvar()}>Salvar</Button>
         </>} />
         {isOS && <BadgeAtendimento tipo={o.tipoAtendimento} className="mt-2" />}

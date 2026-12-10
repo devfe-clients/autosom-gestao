@@ -383,7 +383,25 @@ function Estoque() {
                   </div>
                 );
               })()}
-              <Campo rotulo={form.id ? "Saldo (use ajuste)" : "Saldo inicial"}><Input type="number" step="0.01" min="0" value={form.quantidade} disabled={!!form.id} onChange={set("quantidade")} /></Campo>
+              <Campo rotulo={form.id ? "Saldo em estoque" : "Saldo inicial"}>
+                <div className="flex gap-2">
+                  <Input type="number" step="0.01" min="0" value={form.quantidade} disabled={!!form.id} onChange={set("quantidade")} />
+                  {form.id && pode("ajustar-estoque") && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="shrink-0"
+                      onClick={() => {
+                        const prod = dados.find((x) => x.id === form.id);
+                        if (prod) setAjuste({ p: prod, delta: "", obs: "" });
+                      }}
+                    >
+                      <SlidersHorizontal className="mr-1 h-3.5 w-3.5" />
+                      Ajustar
+                    </Button>
+                  )}
+                </div>
+              </Campo>
               <Campo rotulo="Estoque mínimo"><Input type="number" step="0.01" min="0" value={form.estoqueMinimo} onChange={set("estoqueMinimo")} /></Campo>
               <Campo rotulo="Localização" className="sm:col-span-2"><Input value={form.localizacao} onChange={set("localizacao")} /></Campo>
             </div>
