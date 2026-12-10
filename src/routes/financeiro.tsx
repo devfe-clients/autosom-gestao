@@ -48,6 +48,7 @@ import {
   pago,
   pagamentosDe,
   restante,
+  resumoVendas,
   statusFinanceiro,
   type Conta,
 } from "@/lib/financeiro";
@@ -56,6 +57,7 @@ import {
   type Lancamento,
   type Cliente,
   type OrdemServico,
+  type Venda,
   type FormaPagamento,
 } from "@/lib/schemas";
 
@@ -109,6 +111,7 @@ function Contas({ conta }: { conta: Conta }) {
   const { dados, carregando } = useColecao<Lancamento>(colecao);
   const { dados: clientes } = useColecao<Cliente>("clientes", conta === "empresa");
   const { dados: ordens } = useColecao<OrdemServico>("ordens", conta === "empresa");
+  const { dados: vendas } = useColecao<Venda>("vendas", conta === "empresa");
   const [mes, setMes] = useState(hojeISO().slice(0, 7));
   const periodo = intervaloMes(mes);
   const [busca, setBusca] = useState("");
@@ -129,6 +132,8 @@ function Contas({ conta }: { conta: Conta }) {
   const [data, setData] = useState(hojeISO());
   const [forma, setForma] = useState<FormaPagamento>("PIX");
   const [ocupado, setOcupado] = useState(false);
+  const [diaResumo, setDiaResumo] = useState(hojeISO());
+  const [modoResumo, setModoResumo] = useState<"dia" | "mes">("dia");
   const nomeCliente = (l: Lancamento) =>
     clientes.find(
       (c) => c.id === (l.clienteId || ordens.find((o) => o.id === l.referenciaId)?.clienteId),
@@ -169,6 +174,9 @@ function Contas({ conta }: { conta: Conta }) {
   const saidas = movimentos
     .filter((p) => p.lancamento.tipo === "pagar")
     .reduce((s, p) => s + p.valor, 0);
+  const periodoResumo =
+    modoResumo === "dia" ? { de: diaResumo, ate: diaResumo } : intervaloMes(diaResumo.slice(0, 7));
+  const resumo = resumoVendas(dados, ordens, vendas, periodoResumo.de, periodoResumo.ate);
   const marcados = lista.filter((l) => selecionados.has(l.id));
   function moverMes(delta: number) {
     const d = new Date(`${mes || hojeISO().slice(0, 7)}-15T12:00:00`);
@@ -377,6 +385,38 @@ function Contas({ conta }: { conta: Conta }) {
           tom="alerta"
         />
       </div>
+      {conta === "empresa" && (
+        <section className="space-y-3 rounded-lg border bg-card p-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <h2 className="font-display text-lg font-bold">Resumo de vendas</h2>
+            <Campo rotulo="Data">
+              <Input
+                aria-label="Data do resumo"
+                type="date"
+                value={diaResumo}
+                onChange={(e) => setDiaResumo(e.target.value || hojeISO())}
+              />
+            </Campo>
+            <Button size="sm" variant={modoResumo === "dia" ? "default" : "secondary"} onClick={() => setModoResumo("dia")}>
+              Dia
+            </Button>
+            <Button size="sm" variant={modoResumo === "mes" ? "default" : "secondary"} onClick={() => setModoResumo("mes")}>
+              Mês
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {modoResumo === "dia"
+              ? "Pagamentos de OS e PDV recebidos neste dia."
+              : `Pagamentos de OS e PDV de ${periodoResumo.de.split("-").reverse().join("/")} a ${periodoResumo.ate.split("-").reverse().join("/")}.`}
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Stat rotulo="Bruto (entrou)" valor={brl(resumo.bruto)} detalhe={`${resumo.qtd} OS/vendas pagas`} />
+            <Stat rotulo="Peças" valor={brl(resumo.pecas)} detalhe={`Custo: ${brl(resumo.custo)}`} />
+            <Stat rotulo="Serviços (mão de obra)" valor={brl(resumo.servicos)} />
+            <Stat rotulo="Líquido (lucro)" valor={brl(resumo.liquido)} detalhe="Bruto − custo das peças" tom="ok" />
+          </div>
+        </section>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <Campo rotulo="Buscar">
           <Input

@@ -17,7 +17,6 @@ const LIMITE: Partial<Record<ColecaoNome, number>> = { auditoria: 500, movimento
 const CAMPO_ORDEM: Partial<Record<ColecaoNome, string>> = { auditoria: "data" };
 
 function limpar(r: Registro) {
-  // Firestore não aceita undefined.
   const { id: _id, ...resto } = r;
   return Object.fromEntries(Object.entries(resto).filter(([, v]) => v !== undefined));
 }

@@ -1,5 +1,5 @@
-import { centavos } from "./calc";
-import type { Lancamento, FormaPagamento } from "./schemas";
+import { centavos, somaItens } from "./calc";
+import type { FormaPagamento, Lancamento, OrdemServico, Venda } from "./schemas";
 
 export type Conta = "empresa" | "pessoal";
 export type Pagamento = {
@@ -66,6 +66,63 @@ export function movimentacao(lancamentos: Lancamento[], de: string, ate: string)
       .filter((p) => dentroPeriodo(p.data, de, ate))
       .map((p) => ({ ...p, lancamento: l })),
   );
+}
+export type ResumoVendas = {
+  qtd: number;
+  bruto: number;
+  pecas: number;
+  servicos: number;
+  custo: number;
+  liquido: number;
+};
+
+/** OS e vendas do PDV pelo que foi efetivamente pago no período (proporcional em pagamento parcial). */
+export function resumoVendas(
+  lancamentos: Lancamento[],
+  ordens: OrdemServico[],
+  vendas: Venda[],
+  de: string,
+  ate: string,
+): ResumoVendas {
+  const porOS = new Map(ordens.map((o) => [o.id, o]));
+  const porVenda = new Map(vendas.map((v) => [v.id, v]));
+  const recebidos = lancamentos.filter(
+    (l) => l.tipo === "receber" && (l.origem === "os" || l.origem === "pdv"),
+  );
+  const vistos = new Set<string>();
+  let bruto = 0;
+  let pecas = 0;
+  let servicos = 0;
+  let custo = 0;
+  for (const { lancamento: l, valor } of movimentacao(recebidos, de, ate)) {
+    vistos.add(l.id);
+    bruto += valor;
+    const fracao = l.valor > 0 ? valor / l.valor : 0;
+    if (l.origem === "os") {
+      const o = porOS.get(l.referenciaId);
+      if (!o) continue;
+      const totPecas = somaItens(o.itens.filter((i) => i.tipo === "produto"));
+      const totServ = somaItens(o.itens.filter((i) => i.tipo === "servico"));
+      const sub = totPecas + totServ;
+      const aposDesconto = sub > 0 ? (sub - o.descontoGeral) / sub : 1;
+      pecas += totPecas * aposDesconto * fracao;
+      servicos += totServ * aposDesconto * fracao;
+      custo += o.itens.reduce((s, i) => s + i.quantidade * i.custoUnitario, 0) * fracao;
+    } else {
+      const v = porVenda.get(l.referenciaId);
+      if (!v) continue;
+      pecas += valor;
+      custo += v.itens.reduce((s, i) => s + i.quantidade * i.custoUnitario, 0) * fracao;
+    }
+  }
+  return {
+    qtd: vistos.size,
+    bruto: centavos(bruto),
+    pecas: centavos(pecas),
+    servicos: centavos(servicos),
+    custo: centavos(custo),
+    liquido: centavos(bruto - custo),
+  };
 }
 export function intervaloMes(mes: string) {
   const [ano, m] = mes.split("-").map(Number);
