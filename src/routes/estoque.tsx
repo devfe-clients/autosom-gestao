@@ -46,30 +46,27 @@ const PERIODOS: { id: PeriodoId; rotulo: string }[] = [
   { id: "intervalo", rotulo: "Período (de / até)" },
 ];
 
+function parseMoedaBR(val: string): number {
+  if (!val) return 0;
+  const s = String(val).trim();
+  if (s.includes(",")) {
+    const semPontos = s.replace(/\./g, "");
+    return Number(semPontos.replace(",", ".")) || 0;
+  }
+  return Number(s) || 0;
+}
+
 /** Campo de moeda estilo Excel: digita 10 e já vale R$ 10,00. Centavos apenas se digitar vírgula ou ponto. */
 function MoedaInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const formatarVisual = (val: string) => {
-    const n = Number(String(val).replace(",", "."));
-    if (!isNaN(n) && n > 0) {
-      return n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-    return "";
-  };
-
-  const [texto, setTexto] = useState(() => formatarVisual(value));
-
-  useEffect(() => {
-    setTexto(formatarVisual(value));
-  }, [value]);
-
   return (
     <div className="relative">
       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">R$</span>
       <Input
+        type="text"
         inputMode="decimal"
         placeholder="0,00"
         className="pl-10 font-semibold"
-        value={texto}
+        value={value}
         onFocus={(e) => e.target.select()}
         onChange={(e) => {
           let t = e.target.value.replace(/[^0-9.,]/g, "").replace(".", ",");
@@ -77,23 +74,13 @@ function MoedaInput({ value, onChange }: { value: string; onChange: (v: string) 
           if (partes.length > 2) {
             t = `${partes[0]},${partes.slice(1).join("")}`;
           }
-          setTexto(t);
-          const limpo = t.replace(",", ".");
-          const num = Number(limpo);
-          if (!isNaN(num) && num <= 1_000_000) {
-            onChange(limpo);
-          } else if (t === "") {
-            onChange("0");
-          }
+          onChange(t);
         }}
         onBlur={() => {
-          const num = Number(texto.replace(",", "."));
-          if (!isNaN(num) && num > 0) {
-            setTexto(num.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-            onChange(num.toFixed(2));
-          } else {
-            setTexto("");
-            onChange("0");
+          if (!value || value.trim() === "" || value === "0") return;
+          const num = parseMoedaBR(value);
+          if (num > 0) {
+            onChange(num.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
           }
         }}
       />
@@ -138,17 +125,10 @@ function Estoque() {
             ...atual,
             ...form,
             id: form.id ?? novoId(),
-            custo: form.custo === "" ? 0 : Number(String(form.custo).replace(",", ".")) || 0,
-            precoVenda: form.precoVenda === "" ? 0 : Number(String(form.precoVenda).replace(",", ".")) || 0,
-            quantidade: atual
-              ? atual.quantidade
-              : form.quantidade === ""
-              ? 0
-              : Number(String(form.quantidade).replace(",", ".")) || 0,
-            estoqueMinimo:
-              form.estoqueMinimo === ""
-                ? 1
-                : Number(String(form.estoqueMinimo).replace(",", ".")) || 1,
+            custo: parseMoedaBR(form.custo),
+            precoVenda: parseMoedaBR(form.precoVenda),
+            quantidade: atual ? atual.quantidade : Number(String(form.quantidade).replace(",", ".")) || 0,
+            estoqueMinimo: Number(String(form.estoqueMinimo).replace(",", ".")) || 1,
             ativo: true,
           },
         }],
@@ -325,7 +305,8 @@ function Estoque() {
               </td>
               <td className={`${TD} whitespace-nowrap text-right`}>
                 <Button size="icon" variant="ghost" title="Imprimir etiqueta" onClick={() => etiquetaRapida(p)}><Tag className="h-4 w-4" /></Button>
-                <Button size="icon" variant="ghost" title="Editar produto" onClick={() => setForm({ ...VAZIO, ...p, sku: p.sku ?? "", marca: p.marca ?? "", localizacao: p.localizacao ?? "", fornecedorId: p.fornecedorId ?? "", fornecedorNome: p.fornecedorNome ?? "", custo: String(p.custo), precoVenda: String(p.precoVenda), quantidade: String(p.quantidade), estoqueMinimo: String(p.estoqueMinimo) } as Form)}><Pencil className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" title="Editar produto" onClick={() => setForm({ ...VAZIO, ...p, sku: p.sku ?? "", marca: p.marca ?? "", localizacao: p.localizacao ?? "", fornecedorId: p.fornecedorId ?? "", fornecedorNome: p.fornecedorNome ?? "", custo: p.custo ? p.custo.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "", precoVenda: p.precoVenda ? p.precoVenda.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "", quantidade: String(p.quantidade), estoqueMinimo: String(p.estoqueMinimo)
+ } as Form)}><Pencil className="h-4 w-4" /></Button>
                 {pode("ajustar-estoque") && <Button size="icon" variant="ghost" title="Ajustar saldo" onClick={() => setAjuste({ p, delta: "", obs: "" })}><SlidersHorizontal className="h-4 w-4" /></Button>}
                 {pode("excluir") && (
                   <Button size="icon" variant="ghost" title="Excluir produto" className="text-destructive hover:text-destructive" onClick={() => void excluir(p)}>
@@ -422,8 +403,8 @@ function Estoque() {
               <Campo rotulo="Custo"><MoedaInput value={form.custo} onChange={(v) => setForm({ ...form, custo: v })} /></Campo>
               <Campo rotulo="Preço de venda"><MoedaInput value={form.precoVenda} onChange={(v) => setForm({ ...form, precoVenda: v })} /></Campo>
               {(() => {
-                const custo = Number(form.custo) || 0;
-                const venda = Number(form.precoVenda) || 0;
+                const custo = parseMoedaBR(form.custo);
+                const venda = parseMoedaBR(form.precoVenda);
                 if (custo <= 0 && venda <= 0) return null;
                 const margemPct = custo > 0 ? ((venda - custo) / custo) * 100 : 0;
                 const qualidade =
@@ -443,7 +424,7 @@ function Estoque() {
               })()}
               <Campo rotulo={form.id ? "Saldo em estoque" : "Saldo inicial"}>
                 <div className="flex gap-2">
-                  <Input type="number" step="0.01" min="0" placeholder="0" value={form.quantidade} disabled={!!form.id} onChange={set("quantidade")} />
+                  <Input type="number" step="0.01" min="0" placeholder="0" value={form.quantidade} disabled={!!form.id} onFocus={(e) => e.target.select()} onChange={set("quantidade")} />
                   {form.id && pode("ajustar-estoque") && (
                     <Button
                       type="button"
@@ -460,7 +441,7 @@ function Estoque() {
                   )}
                 </div>
               </Campo>
-              <Campo rotulo="Estoque mínimo"><Input type="number" step="0.01" min="0" placeholder="1" value={form.estoqueMinimo} onChange={set("estoqueMinimo")} /></Campo>
+              <Campo rotulo="Estoque mínimo"><Input type="number" step="0.01" min="0" placeholder="1" value={form.estoqueMinimo} onFocus={(e) => e.target.select()} onChange={set("estoqueMinimo")} /></Campo>
               <Campo rotulo="Localização" className="sm:col-span-2"><Input value={form.localizacao} onChange={set("localizacao")} /></Campo>
             </div>
           )}
