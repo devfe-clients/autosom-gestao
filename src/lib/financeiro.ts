@@ -55,11 +55,19 @@ export function adicionarPagamento(l: Lancamento, pagamento: Pagamento): Lancame
     baixadoPor: pagamento.usuarioNome,
   };
 }
+/**converte datas ISO (com fuso) para o dia local "AAAA-MM-DD"; datas simples ficam como estão. */
+export function diaLocal(s: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return s.slice(0, 10);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+export const hojeLocal = () => diaLocal(new Date().toISOString());
 export const dentroPeriodo = (data: string, de: string, ate: string) =>
   (!de || !ate || de <= ate) &&
   Boolean(data) &&
-  (!de || data.slice(0, 10) >= de) &&
-  (!ate || data.slice(0, 10) <= ate);
+  (!de || diaLocal(data) >= de) &&
+  (!ate || diaLocal(data) <= ate);
 export function movimentacao(lancamentos: Lancamento[], de: string, ate: string) {
   return lancamentos.flatMap((l) =>
     pagamentosDe(l)
@@ -74,6 +82,7 @@ export type ResumoVendas = {
   servicos: number;
   custo: number;
   liquido: number;
+  formas: Record<string, number>;
 };
 
 /** OS e vendas do PDV pelo que foi efetivamente pago no período (proporcional em pagamento parcial). */
@@ -94,9 +103,11 @@ export function resumoVendas(
   let pecas = 0;
   let servicos = 0;
   let custo = 0;
-  for (const { lancamento: l, valor } of movimentacao(recebidos, de, ate)) {
+  const formas: Record<string, number> = {};
+  for (const { lancamento: l, valor, formaPagamento } of movimentacao(recebidos, de, ate)) {
     vistos.add(l.id);
     bruto += valor;
+    formas[formaPagamento] = (formas[formaPagamento] ?? 0) + valor;
     const fracao = l.valor > 0 ? valor / l.valor : 0;
     if (l.origem === "os") {
       const o = porOS.get(l.referenciaId);
@@ -122,7 +133,14 @@ export function resumoVendas(
     servicos: centavos(servicos),
     custo: centavos(custo),
     liquido: centavos(bruto - custo),
+    formas: Object.fromEntries(Object.entries(formas).map(([f, v]) => [f, centavos(v)])),
   };
+}
+/** OS emitidas no período (exceto canceladas), da mais nova para a mais antiga. */
+export function atendimentosDoPeriodo(ordens: OrdemServico[], de: string, ate: string) {
+  return ordens
+    .filter((o) => o.tipo === "os" && o.status !== "Cancelada" && dentroPeriodo(o.emissao, de, ate))
+    .sort((a, b) => b.numero.localeCompare(a.numero));
 }
 export function intervaloMes(mes: string) {
   const [ano, m] = mes.split("-").map(Number);
