@@ -198,7 +198,7 @@ export function imprimirInventario(produtos: Produto[], verCusto: boolean): bool
   const linhas = lista
     .map(
       (p) => `<tr>
-        <td>${esc(p.nome)}${p.marca ? `<div class="sub">${esc(p.marca)}</div>` : ""}</td>
+        <td>${esc(p.nome)}${p.marca ? `<div class="sub">${esc(p.marca)}</div>` : ""}${p.localizacao ? `<div class="sub">Loc: ${esc(p.localizacao)}</div>` : ""}</td>
         <td>${esc(p.codigoBarras || "—")}</td>
         <td>${esc(p.categoria)}</td>
         <td class="d"><b>${p.quantidade}</b> ${esc(p.unidade)}</td>

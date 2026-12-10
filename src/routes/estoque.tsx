@@ -106,7 +106,7 @@ function Estoque() {
   const categorias = [...new Set<string>([...categoriasProduto, ...dados.map((p) => p.categoria).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
   const lista = dados
     .filter((p) => !categoria || p.categoria === categoria)
-    .filter((p) => `${p.nome} ${p.codigoBarras} ${p.marca ?? ""}`.toLowerCase().includes(busca.toLowerCase()))
+    .filter((p) => `${p.nome} ${p.codigoBarras} ${p.marca ?? ""} ${p.localizacao ?? ""}`.toLowerCase().includes(busca.toLowerCase()))
     .sort((a, b) => a.nome.localeCompare(b.nome));
   const totais = lista.reduce(
     (t, p) => ({ un: t.un + p.quantidade, custo: t.custo + p.quantidade * p.custo, venda: t.venda + p.quantidade * p.precoVenda }),
@@ -265,7 +265,7 @@ function Estoque() {
         )}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Input className="max-w-sm" placeholder="Buscar por nome, código ou marca" value={busca} onChange={(e) => setBusca(e.target.value)} />
+        <Input className="max-w-sm" placeholder="Buscar por nome, código, marca ou local" value={busca} onChange={(e) => setBusca(e.target.value)} />
         <select className={`${SEL} w-full sm:w-64`} value={categoria} onChange={(e) => setCategoria(e.target.value)} aria-label="Filtrar por categoria">
           <option value="">Todas as categorias</option>
           {categorias.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -275,7 +275,7 @@ function Estoque() {
         <Tabela cab={["Produto", "Código", "Categoria", ...(verCusto ? ["Custo"] : []), "Venda", "Saldo", "Total em estoque", ""]}>
           {lista.map((p) => (
             <tr key={p.id}>
-              <td className={TD}>{p.nome}<div className="text-xs text-muted-foreground">{p.marca}</div></td>
+              <td className={TD}>{p.nome}<div className="text-xs text-muted-foreground">{p.marca}</div>{p.localizacao && <div className="text-xs text-muted-foreground">📍 {p.localizacao}</div>}</td>
               <td className={`${TD} font-mono text-xs`}>{p.codigoBarras || "—"}</td>
               <td className={TD}>{p.categoria}</td>
               {pode("ver-custo") && <td className={TD}>{brl(p.custo)}</td>}
