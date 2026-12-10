@@ -78,10 +78,10 @@ function Painel() {
   // Resumo de hoje (dia no fuso local)
   const hoje = hojeLocal();
   const resumoHoje = resumoVendas(lancamentos, ordens, vendas, hoje, hoje);
-  const semPagarHoje = atendimentosDoPeriodo(ordens, hoje, hoje).filter((o) => !o.pago);
-  const totalSemPagarHoje = centavos(
-    semPagarHoje.reduce((s, o) => s + somaItens(o.itens) - (o.descontoGeral || 0), 0),
+  const semPagarHoje = atendimentosDoPeriodo(ordens, vendas, lancamentos, hoje, hoje).filter(
+    (a) => a.situacao === "A receber",
   );
+  const totalSemPagarHoje = centavos(semPagarHoje.reduce((s, a) => s + a.total, 0));
 
   // Auxiliares para nomes
   const getCliente = (id: string) => clientes.find((c) => c.id === id)?.nome ?? "—";
@@ -187,7 +187,7 @@ function Painel() {
             <Stat rotulo="Peças" valor={brl(resumoHoje.pecas)} detalhe={`Custo: ${brl(resumoHoje.custo)}`} />
             <Stat rotulo="Serviços" valor={brl(resumoHoje.servicos)} />
             <Stat rotulo="Líquido (lucro)" valor={brl(resumoHoje.liquido)} detalhe="Bruto − custo das peças" tom="ok" />
-            <Stat rotulo="Sem pagar" valor={brl(totalSemPagarHoje)} detalhe={`${semPagarHoje.length} OS em aberto hoje`} tom="alerta" />
+            <Stat rotulo="Sem pagar" valor={brl(totalSemPagarHoje)} detalhe={`${semPagarHoje.length} em aberto hoje`} tom="alerta" />
           </div>
           {Object.keys(resumoHoje.formas).length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2 text-sm">

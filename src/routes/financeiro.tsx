@@ -38,11 +38,12 @@ import { ContaTabs } from "@/components/app/ContaTabs";
 import { gravar, novoId, useColecao, type ColecaoNome } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
 import { meta } from "@/lib/meta";
-import { brl, centavos, dataBR, hojeISO, linkWhatsApp, somaItens } from "@/lib/calc";
+import { brl, centavos, dataBR, hojeISO, linkWhatsApp } from "@/lib/calc";
 import {
   adicionarPagamento,
   atendimentosDoPeriodo,
   dentroPeriodo,
+  diaLocal,
   exportarCSV,
   hojeLocal,
   intervaloMes,
@@ -136,11 +137,32 @@ function Contas({ conta }: { conta: Conta }) {
   const [data, setData] = useState(hojeISO());
   const [forma, setForma] = useState<FormaPagamento>("PIX");
   const [ocupado, setOcupado] = useState(false);
-  const [diaResumo, setDiaResumo] = useState(hojeISO());
-  const [modoResumo, setModoResumo] = useState<"dia" | "mes">("dia");
+  const [deResumo, setDeResumo] = useState(hojeISO());
+  const [ateResumo, setAteResumo] = useState(hojeISO());
   useEffect(() => {
-    setDiaResumo(hojeLocal());
+    const h = hojeLocal();
+    setDeResumo(h);
+    setAteResumo(h);
   }, []);
+  function periodoRapido(tipo: "hoje" | "semana" | "mes" | "ano") {
+    const hoje = hojeLocal();
+    if (tipo === "mes") {
+      const m = intervaloMes(hoje.slice(0, 7));
+      setDeResumo(m.de);
+      setAteResumo(m.ate);
+    } else if (tipo === "ano") {
+      setDeResumo(`${hoje.slice(0, 4)}-01-01`);
+      setAteResumo(`${hoje.slice(0, 4)}-12-31`);
+    } else if (tipo === "semana") {
+      const ini = new Date(`${hoje}T12:00:00`);
+      ini.setDate(ini.getDate() - 6);
+      setDeResumo(diaLocal(ini.toISOString()));
+      setAteResumo(hoje);
+    } else {
+      setDeResumo(hoje);
+      setAteResumo(hoje);
+    }
+  }
   const nomeCliente = (l: Lancamento) =>
     clientes.find(
       (c) => c.id === (l.clienteId || ordens.find((o) => o.id === l.referenciaId)?.clienteId),
@@ -182,12 +204,11 @@ function Contas({ conta }: { conta: Conta }) {
     .filter((p) => p.lancamento.tipo === "pagar")
     .reduce((s, p) => s + p.valor, 0);
   const periodoResumo =
-    modoResumo === "dia" ? { de: diaResumo, ate: diaResumo } : intervaloMes(diaResumo.slice(0, 7));
+    deResumo <= ateResumo ? { de: deResumo, ate: ateResumo } : { de: ateResumo, ate: deResumo };
   const resumo = resumoVendas(dados, ordens, vendas, periodoResumo.de, periodoResumo.ate);
-  const atendimentos = atendimentosDoPeriodo(ordens, periodoResumo.de, periodoResumo.ate);
-  const totalOS = (o: OrdemServico) => centavos(somaItens(o.itens) - o.descontoGeral);
-  const semPagar = atendimentos.filter((o) => !o.pago);
-  const totalSemPagar = centavos(semPagar.reduce((s, o) => s + totalOS(o), 0));
+  const atendimentos = atendimentosDoPeriodo(ordens, vendas, dados, periodoResumo.de, periodoResumo.ate);
+  const semPagar = atendimentos.filter((a) => a.situacao === "A receber");
+  const totalSemPagar = centavos(semPagar.reduce((s, a) => s + a.total, 0));
   const marcados = lista.filter((l) => selecionados.has(l.id));
   function moverMes(delta: number) {
     const d = new Date(`${mes || hojeISO().slice(0, 7)}-15T12:00:00`);
@@ -400,23 +421,19 @@ function Contas({ conta }: { conta: Conta }) {
         <section className="space-y-3 rounded-lg border bg-card p-4">
           <div className="flex flex-wrap items-end gap-3">
             <h2 className="font-display text-lg font-bold">Resumo de vendas</h2>
-            <Campo rotulo="Data">
-              <Input
-                aria-label="Data do resumo"
-                type="date"
-                value={diaResumo}
-                onChange={(e) => setDiaResumo(e.target.value || hojeLocal())}
-              />
+            <Campo rotulo="De">
+              <Input aria-label="Início do período" type="date" value={deResumo} onChange={(e) => setDeResumo(e.target.value || hojeLocal())} />
             </Campo>
-            <Button size="sm" variant={modoResumo === "dia" ? "default" : "secondary"} onClick={() => setModoResumo("dia")}>
-              Dia
-            </Button>
-            <Button size="sm" variant={modoResumo === "mes" ? "default" : "secondary"} onClick={() => setModoResumo("mes")}>
-              Mês
-            </Button>
+            <Campo rotulo="Até">
+              <Input aria-label="Fim do período" type="date" value={ateResumo} onChange={(e) => setAteResumo(e.target.value || hojeLocal())} />
+            </Campo>
+            <Button size="sm" variant="secondary" onClick={() => periodoRapido("hoje")}>Hoje</Button>
+            <Button size="sm" variant="secondary" onClick={() => periodoRapido("semana")}>7 dias</Button>
+            <Button size="sm" variant="secondary" onClick={() => periodoRapido("mes")}>Este mês</Button>
+            <Button size="sm" variant="secondary" onClick={() => periodoRapido("ano")}>Este ano</Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            {modoResumo === "dia"
+            {periodoResumo.de === periodoResumo.ate
               ? "Pagamentos de OS e PDV recebidos neste dia."
               : `Pagamentos de OS e PDV de ${periodoResumo.de.split("-").reverse().join("/")} a ${periodoResumo.ate.split("-").reverse().join("/")}.`}
           </p>
@@ -425,7 +442,7 @@ function Contas({ conta }: { conta: Conta }) {
             <Stat rotulo="Peças" valor={brl(resumo.pecas)} detalhe={`Custo: ${brl(resumo.custo)}`} />
             <Stat rotulo="Serviços (mão de obra)" valor={brl(resumo.servicos)} />
             <Stat rotulo="Líquido (lucro)" valor={brl(resumo.liquido)} detalhe="Bruto − custo das peças" tom="ok" />
-            <Stat rotulo="Sem pagar" valor={brl(totalSemPagar)} detalhe={`${semPagar.length} OS em aberto`} tom="alerta" />
+            <Stat rotulo="Sem pagar" valor={brl(totalSemPagar)} detalhe={`${semPagar.length} em aberto`} tom="alerta" />
           </div>
           {Object.keys(resumo.formas).length > 0 && (
             <div className="flex flex-wrap gap-2 text-sm">
@@ -441,38 +458,48 @@ function Contas({ conta }: { conta: Conta }) {
           <div>
             <h3 className="mb-2 text-sm font-semibold">Atendimentos do período ({atendimentos.length})</h3>
             {atendimentos.length === 0 ? (
-              <Vazio>Nenhuma OS aberta neste período.</Vazio>
+              <Vazio>Nenhum atendimento neste período.</Vazio>
             ) : (
-              <Tabela cab={["OS", "Cliente", "Veículo", "Total", "Situação"]}>
-                {atendimentos.map((o) => {
-                  const v = veiculos.find((x) => x.id === o.veiculoId);
-                  const naoCobrado = o.pago && (o.formaPagamento === "Não cobrado" || totalOS(o) <= 0);
-                  const cor = o.pago
-                    ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                    : "border-amber-500/50 bg-amber-500/15 text-amber-600 dark:text-amber-400";
+              <Tabela cab={["Nº", "Tipo", "Cliente", "Veículo", "Total", "Situação"]}>
+                {atendimentos.slice(0, 50).map((a) => {
+                  const v = veiculos.find((x) => x.id === a.veiculoId);
+                  const cor =
+                    a.situacao === "A receber"
+                      ? "border-amber-500/50 bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                      : "border-emerald-500/50 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400";
                   return (
-                    <tr key={o.id} className="hover:bg-muted/40">
+                    <tr key={`${a.origem}-${a.id}`} className="hover:bg-muted/40">
                       <td className={TD}>
-                        <Link
-                          to="/os/$id"
-                          params={{ id: o.id }}
-                          className="font-mono font-semibold text-primary underline-offset-2 hover:underline"
-                        >
-                          {o.numero}
-                        </Link>
+                        {a.origem === "os" ? (
+                          <Link
+                            to="/os/$id"
+                            params={{ id: a.id }}
+                            className="font-mono font-semibold text-primary underline-offset-2 hover:underline"
+                          >
+                            {a.numero}
+                          </Link>
+                        ) : (
+                          <span className="font-mono font-semibold">{a.numero}</span>
+                        )}
                       </td>
-                      <td className={TD}>{clientes.find((c) => c.id === o.clienteId)?.nome || "—"}</td>
+                      <td className={TD}>{a.origem === "os" ? "OS" : "Balcão"}</td>
+                      <td className={TD}>
+                        {clientes.find((c) => c.id === a.clienteId)?.nome || a.clienteNome || "—"}
+                      </td>
                       <td className={TD}>{v ? `${v.modelo} ${v.placa}`.trim() : "—"}</td>
-                      <td className={TD}>{brl(totalOS(o))}</td>
+                      <td className={TD}>{brl(a.total)}</td>
                       <td className={TD}>
                         <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${cor}`}>
-                          {naoCobrado ? "Não cobrado" : o.pago ? "Pago" : "A receber"}
+                          {a.situacao}
                         </span>
                       </td>
                     </tr>
                   );
                 })}
               </Tabela>
+            )}
+            {atendimentos.length > 50 && (
+              <p className="mt-1 text-xs text-muted-foreground">Mostrando as 50 OS mais recentes do período.</p>
             )}
           </div>
         </section>

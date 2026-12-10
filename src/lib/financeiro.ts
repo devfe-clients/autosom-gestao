@@ -136,11 +136,65 @@ export function resumoVendas(
     formas: Object.fromEntries(Object.entries(formas).map(([f, v]) => [f, centavos(v)])),
   };
 }
-/** OS emitidas no período (exceto canceladas), da mais nova para a mais antiga. */
-export function atendimentosDoPeriodo(ordens: OrdemServico[], de: string, ate: string) {
-  return ordens
+export type Atendimento = {
+  id: string;
+  origem: "os" | "pdv";
+  numero: string;
+  data: string;
+  clienteId: string;
+  clienteNome: string;
+  veiculoId: string;
+  total: number;
+  situacao: "Pago" | "A receber" | "Não cobrado";
+};
+
+/** OS emitidas e vendas do balcão feitas no período (OS canceladas ficam de fora), da mais nova para a mais antiga. */
+export function atendimentosDoPeriodo(
+  ordens: OrdemServico[],
+  vendas: Venda[],
+  lancamentos: Lancamento[],
+  de: string,
+  ate: string,
+): Atendimento[] {
+  const deOS = ordens
     .filter((o) => o.tipo === "os" && o.status !== "Cancelada" && dentroPeriodo(o.emissao, de, ate))
-    .sort((a, b) => b.numero.localeCompare(a.numero));
+    .map((o): Atendimento => {
+      const total = centavos(somaItens(o.itens) - o.descontoGeral);
+      return {
+        id: o.id,
+        origem: "os",
+        numero: o.numero,
+        data: o.emissao,
+        clienteId: o.clienteId,
+        clienteNome: "",
+        veiculoId: o.veiculoId,
+        total,
+        situacao: !o.pago
+          ? "A receber"
+          : o.formaPagamento === "Não cobrado" || total <= 0
+            ? "Não cobrado"
+            : "Pago",
+      };
+    });
+  const deBalcao = vendas
+    .filter((v) => dentroPeriodo(v.data, de, ate))
+    .map((v): Atendimento => {
+      const emAberto = lancamentos.some(
+        (l) => l.origem === "pdv" && l.referenciaId === v.id && restante(l) > 0,
+      );
+      return {
+        id: v.id,
+        origem: "pdv",
+        numero: v.numero,
+        data: v.data,
+        clienteId: v.clienteId,
+        clienteNome: v.clienteNome,
+        veiculoId: "",
+        total: v.total,
+        situacao: emAberto ? "A receber" : "Pago",
+      };
+    });
+  return [...deOS, ...deBalcao].sort((a, b) => b.data.localeCompare(a.data));
 }
 export function intervaloMes(mes: string) {
   const [ano, m] = mes.split("-").map(Number);

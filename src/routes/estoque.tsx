@@ -115,6 +115,10 @@ function Estoque() {
   async function salvar() {
     if (!form) return;
     const atual = dados.find((p) => p.id === form.id);
+    const saldoDigitado = Number(String(form.quantidade).replace(",", ".")) || 0;
+    if (saldoDigitado < 0) return void toast.error("O saldo não pode ser negativo.");
+    const diferenca = atual ? Number((saldoDigitado - atual.quantidade).toFixed(2)) : 0;
+    const ajustaSaldo = diferenca !== 0 && pode("ajustar-estoque");
     if (form.codigoBarras && dados.some((p) => p.codigoBarras === form.codigoBarras && p.id !== form.id)) return void toast.error("Código de barras já usado em outro produto.");
     try {
       await gravar({
@@ -127,11 +131,14 @@ function Estoque() {
             id: form.id ?? novoId(),
             custo: parseMoedaBR(form.custo),
             precoVenda: parseMoedaBR(form.precoVenda),
-            quantidade: atual ? atual.quantidade : Number(String(form.quantidade).replace(",", ".")) || 0,
+            quantidade: atual ? atual.quantidade : saldoDigitado,
             estoqueMinimo: Number(String(form.estoqueMinimo).replace(",", ".")) || 1,
             ativo: true,
           },
         }],
+        movimentos: ajustaSaldo
+          ? [{ produtoId: atual?.id ?? "", delta: diferenca, origem: "ajuste" as const, observacao: "Saldo corrigido na edição do produto" }]
+          : [],
       });
       toast.success("Produto salvo");
       setForm(null);
@@ -423,23 +430,7 @@ function Estoque() {
                 );
               })()}
               <Campo rotulo={form.id ? "Saldo em estoque" : "Saldo inicial"}>
-                <div className="flex gap-2">
-                  <Input type="number" step="0.01" min="0" placeholder="0" value={form.quantidade} disabled={!!form.id} onFocus={(e) => e.target.select()} onChange={set("quantidade")} />
-                  {form.id && pode("ajustar-estoque") && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="shrink-0"
-                      onClick={() => {
-                        const prod = dados.find((x) => x.id === form.id);
-                        if (prod) setAjuste({ p: prod, delta: "", obs: "" });
-                      }}
-                    >
-                      <SlidersHorizontal className="mr-1 h-3.5 w-3.5" />
-                      Ajustar
-                    </Button>
-                  )}
-                </div>
+                <Input type="number" step="0.01" min="0" placeholder="0" value={form.quantidade} disabled={!!form.id && !pode("ajustar-estoque")} onFocus={(e) => e.target.select()} onChange={set("quantidade")} />
               </Campo>
               <Campo rotulo="Estoque mínimo"><Input type="number" step="0.01" min="0" placeholder="1" value={form.estoqueMinimo} onFocus={(e) => e.target.select()} onChange={set("estoqueMinimo")} /></Campo>
               <Campo rotulo="Localização" className="sm:col-span-2"><Input value={form.localizacao} onChange={set("localizacao")} /></Campo>
