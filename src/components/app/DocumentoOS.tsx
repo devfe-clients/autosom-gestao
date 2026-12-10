@@ -231,7 +231,13 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
               <span>{isOS ? "Total a pagar" : "Total do orçamento"}</span>
               <span>{brl(total)}</span>
             </div>
-            {o.pago && <p className="text-right font-bold">PAGO</p>}
+            {o.pago && (
+              <p className="text-right font-bold">
+                {o.formaPagamento === "Não cobrado" || total <= 0
+                  ? "NÃO COBRADO (GARANTIA / RETRABALHO)"
+                  : "PAGO"}
+              </p>
+            )}
           </div>
         </Quadro>
         <Quadro titulo={isOS ? "Garantia" : "Validade"}>

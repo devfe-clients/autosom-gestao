@@ -68,6 +68,10 @@ export type FormaPagamento = (typeof formasPagamento)[number];
 export const formasPagamentoVenda = [...formasPagamento, "A receber"] as const;
 export type FormaPagamentoVenda = (typeof formasPagamentoVenda)[number];
 
+// Na OS temos "Não cobrado" para serviços em garantia, retrabalho ou cortesia
+export const formasPagamentoOS = [...formasPagamento, "Não cobrado"] as const;
+export type FormaPagamentoOS = (typeof formasPagamentoOS)[number];
+
 // ---------- Clientes / veículos ----------
 export const contatoClienteSchema = z.object({
   id: z.string().min(1),
@@ -271,6 +275,7 @@ export const ordemSchema = z
     checklistSaida: checklistSchema.optional(),
     orcamentoOrigemId: z.string().default(""),
     pago: z.boolean().default(false),
+    formaPagamento: z.string().default(""),
     tipoAtendimento: z.enum(tiposAtendimento).default("normal"),
   })
   .refine((o) => o.tipo === "orcamento" || o.veiculoId.length > 0, {

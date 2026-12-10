@@ -64,7 +64,7 @@ function Clientes() {
           .map((v) => ({ id: v.id, data: v.data, doc: v.numero, origem: "Balcão", detalhe: v.itens.map((i) => `${i.quantidade}x ${i.descricao}`).join(", "), situacao: v.formaPagamento, total: v.total })),
         ...ordens
           .filter((o) => o.tipo === "os" && o.clienteId === historico.id)
-          .map((o) => ({ id: o.id, data: o.emissao, doc: o.numero, origem: "OS", detalhe: o.itens.map((i) => i.descricao).join(", "), situacao: o.pago ? "Pago" : o.status, total: totalOrdem(o) })),
+          .map((o) => ({ id: o.id, data: o.emissao, doc: o.numero, origem: "OS", detalhe: o.itens.map((i) => i.descricao).join(", "), situacao: o.pago ? (o.formaPagamento === "Não cobrado" || totalOrdem(o) <= 0 ? "Não cobrado" : "Pago") : o.status, total: totalOrdem(o) })),
       ].sort((a, b) => b.data.localeCompare(a.data))
     : [];
   const totalCompras = compras.reduce((s, c) => s + c.total, 0);

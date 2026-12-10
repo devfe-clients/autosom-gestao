@@ -84,7 +84,13 @@ export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
                   {os && <BadgeAtendimento tipo={o.tipoAtendimento} />}
                 </div>
               </td>
-              <td className={TD}>{o.pago ? "Sim" : "—"}</td>
+              <td className={TD}>
+                {o.pago
+                  ? o.formaPagamento === "Não cobrado" || (somaItens(o.itens) - o.descontoGeral) <= 0
+                    ? "Não cobrado"
+                    : "Sim"
+                  : "—"}
+              </td>
             </tr>
           ))}
         </Tabela>

@@ -17,6 +17,7 @@ import { BadgeAtendimento, ROTULOS_ATENDIMENTO } from "@/components/app/BadgeAte
 import {
   estadosChecklist,
   formasPagamento,
+  formasPagamentoOS,
   itensChecklist,
   opcoesGarantia,
   opcoesValidade,
@@ -42,7 +43,7 @@ export const Route = createFileRoute("/os/$id")({
 
 type O = Omit<OrdemServico, "id"> & { id: string };
 const checkVazio = (): Checklist => ({ itens: {}, combustivel: "1/2", km: 0, tensaoBateria: "", pertences: "", observacoes: "", responsavel: "", dataHora: "", fotos: [] });
-const novaOrdem = (id: string): O => ({ id: novoId(), numero: "", tipo: id === "nova-os" ? "os" : "orcamento", clienteId: "", veiculoId: "", status: "Aberta", situacaoOrcamento: "Pendente", emissao: new Date().toISOString(), previsao: "", validadeDias: 30, validade: "30 dias", servicoSolicitado: "", observacoes: "", garantia: "3 meses", garantiaDias: 90, tecnico: "", itens: [], descontoGeral: 0, orcamentoOrigemId: "", pago: false, tipoAtendimento: "normal", checklistEntrada: checkVazio() });
+const novaOrdem = (id: string): O => ({ id: novoId(), numero: "", tipo: id === "nova-os" ? "os" : "orcamento", clienteId: "", veiculoId: "", status: "Aberta", situacaoOrcamento: "Pendente", emissao: new Date().toISOString(), previsao: "", validadeDias: 30, validade: "30 dias", servicoSolicitado: "", observacoes: "", garantia: "3 meses", garantiaDias: 90, tecnico: "", itens: [], descontoGeral: 0, orcamentoOrigemId: "", pago: false, formaPagamento: "", tipoAtendimento: "normal", checklistEntrada: checkVazio() });
 
 const ABAS = [
   { id: "dados", rotulo: "Dados" },
@@ -65,7 +66,7 @@ function Editor() {
   const novo = id === "nova-os" || id === "novo-orcamento";
   const [o, setO] = useState<O | null>(() => (novo ? novaOrdem(id) : null));
   const carregadoIdRef = useRef<string | null>(null);
-  const [forma, setForma] = useState<FormaPagamento>("PIX");
+  const [forma, setForma] = useState<string>("PIX");
   const [prodSel, setProdSel] = useState("");
   const [aba, setAba] = useState<Aba>("dados");
   const [novoServicoItem, setNovoServicoItem] = useState("");
@@ -118,6 +119,7 @@ function Editor() {
     const x = ordens.find((r) => r.id === id);
     if (x) {
       setO({ ...x, tipoAtendimento: x.tipoAtendimento ?? "normal", checklistEntrada: x.checklistEntrada ?? checkVazio() });
+      if (x.formaPagamento) setForma(x.formaPagamento);
       carregadoIdRef.current = id;
     }
   }, [id, novo, ordens, carregando]);
@@ -186,13 +188,74 @@ function Editor() {
   async function pagar() {
     if (!o || !salvo) return void toast.error("Salve a OS antes.");
     try {
-      const reg = { ...o, pago: true };
-      await gravar({ autor, escritas: [
-        { colecao: "ordens", registro: reg, acao: "pagamento", detalhe: `Pagamento ${o.numero} · ${brl(total)} · ${forma}` },
-        { colecao: "lancamentos", acao: "pagamento", detalhe: `Recebido ${o.numero}`, registro: { id: novoId(), tipo: "receber", descricao: `OS ${o.numero} · ${cliente?.nome ?? ""}`, valor: total, vencimento: hojeISO(), pagoEm: new Date().toISOString(), formaPagamento: forma, categoria: "Serviços", origem: "os", referenciaId: o.id, baixadoPor: autor.nome } },
-      ] });
-      setO(reg); toast.success("Pagamento registrado");
-    } catch (e) { toast.error(erroMsg(e)); }
+      const ehNaoCobrado = forma === "Não cobrado" || total <= 0;
+      const formaFinal = ehNaoCobrado ? "Não cobrado" : forma;
+      const reg = { ...o, pago: true, formaPagamento: formaFinal };
+      const escritas: any[] = [
+        {
+          colecao: "ordens",
+          registro: reg,
+          acao: "pagamento",
+          detalhe: ehNaoCobrado
+            ? `Finalizada ${o.numero} · Não cobrado (${o.tipoAtendimento})`
+            : `Pagamento ${o.numero} · ${brl(total)} · ${forma}`,
+        },
+      ];
+      if (!ehNaoCobrado && total > 0) {
+        escritas.push({
+          colecao: "lancamentos",
+          acao: "pagamento",
+          detalhe: `Recebido ${o.numero}`,
+          registro: {
+            id: novoId(),
+            tipo: "receber",
+            descricao: `OS ${o.numero} · ${cliente?.nome ?? ""}`,
+            valor: total,
+            vencimento: hojeISO(),
+            pagoEm: new Date().toISOString(),
+            formaPagamento: forma as FormaPagamento,
+            categoria: "Serviços",
+            origem: "os",
+            referenciaId: o.id,
+            baixadoPor: autor.nome,
+          },
+        });
+      }
+      await gravar({ autor, escritas });
+      setO(reg);
+      toast.success(ehNaoCobrado ? "OS registrada como Não cobrado" : "Pagamento registrado");
+    } catch (e) {
+      toast.error(erroMsg(e));
+    }
+  }
+
+  async function reabrirPagamento() {
+    if (!o || !salvo || !ehProprietaria) return;
+    if (!confirm(`Reabrir o pagamento da ${o.numero}? O status de pagamento volta para Em aberto.`)) return;
+    try {
+      const lancamentosVinculados = lancamentos.filter((l) => l.origem === "os" && l.referenciaId === o.id);
+      const reg = { ...o, pago: false, formaPagamento: "" };
+      await gravar({
+        autor,
+        escritas: [
+          {
+            colecao: "ordens",
+            registro: reg,
+            acao: "pagamento",
+            detalhe: `Pagamento da ${o.numero} reaberto pela proprietária`,
+          },
+        ],
+        remocoes: lancamentosVinculados.map((l) => ({
+          colecao: "lancamentos",
+          id: l.id,
+          detalhe: `Exclusão de lançamento da OS ${o.numero} por reabertura de pagamento`,
+        })),
+      });
+      setO(reg);
+      toast.success("Pagamento reaberto com sucesso");
+    } catch (e) {
+      toast.error(erroMsg(e));
+    }
   }
   async function converter() {
     if (!o || !salvo) return;
@@ -408,17 +471,40 @@ function Editor() {
           <span>Subtotal {brl(subtotal)}</span>
           <label className="flex items-center gap-2">Desconto <Input type="number" className="w-28" value={o.descontoGeral} onChange={(e) => up({ descontoGeral: Number(e.target.value) })} /></label>
           <span className="font-display text-2xl font-bold">Total {brl(total)}</span>
-          {o.pago && <StatusBadge status="Pago" />}
+          {o.pago && (
+            <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+              {o.formaPagamento === "Não cobrado" || total <= 0 ? "Não cobrado" : `Pago (${o.formaPagamento || "Sim"})`}
+            </span>
+          )}
         </div>
       </section>
 
       {isOS && salvo && (
         <section className="nao-imprimir flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4">
           <Button variant="secondary" onClick={() => void baixarPecas()}><PackageMinus className="mr-1 h-4 w-4" />Dar baixa nas peças</Button>
-          {!o.pago && <>
-            <Campo rotulo="Forma de pagamento" className="w-48"><select className={SEL} value={forma} onChange={(e) => setForma(e.target.value as FormaPagamento)}>{formasPagamento.map((f) => <option key={f}>{f}</option>)}</select></Campo>
-            <Button onClick={() => void pagar()}><Wallet className="mr-1 h-4 w-4" />Registrar pagamento {brl(total)}</Button>
-          </>}
+          {!o.pago ? (
+            <>
+              <Campo rotulo="Forma de pagamento" className="w-48">
+                <select className={SEL} value={forma} onChange={(e) => setForma(e.target.value)}>
+                  {formasPagamentoOS.map((f) => (
+                    <option key={f}>{f}</option>
+                  ))}
+                </select>
+              </Campo>
+              <Button onClick={() => void pagar()}>
+                <Wallet className="mr-1 h-4 w-4" />
+                {forma === "Não cobrado" || total <= 0
+                  ? "Registrar (Não cobrado)"
+                  : `Registrar pagamento ${brl(total)}`}
+              </Button>
+            </>
+          ) : (
+            ehProprietaria && (
+              <Button variant="ghost" size="sm" onClick={() => void reabrirPagamento()}>
+                <Undo2 className="mr-1 h-4 w-4" />Reabrir pagamento
+              </Button>
+            )
+          )}
           {o.status !== "Entregue" && <Button variant="outline" onClick={() => void salvar({ status: "Entregue" }, "status", `${o.numero} entregue ao cliente`)}>Marcar como entregue</Button>}
           {o.status === "Entregue" && (
             <Button
