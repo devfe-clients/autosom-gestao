@@ -28,7 +28,7 @@ export const Route = createFileRoute("/estoque")({
   component: Estoque,
 });
 
-const VAZIO = { nome: "", codigoBarras: "", sku: "", categoria: "Outros", marca: "", unidade: "UN", custo: "0", precoVenda: "0", quantidade: "0", estoqueMinimo: "1", localizacao: "", fornecedorId: "", fornecedorNome: "" };
+const VAZIO = { nome: "", codigoBarras: "", sku: "", categoria: "Outros", marca: "", unidade: "UN", custo: "", precoVenda: "", quantidade: "", estoqueMinimo: "", localizacao: "", fornecedorId: "", fornecedorNome: "" };
 type Form = typeof VAZIO & { id?: string; criadoEm?: string };
 
 const UNIDADES = [
@@ -138,10 +138,17 @@ function Estoque() {
             ...atual,
             ...form,
             id: form.id ?? novoId(),
-            custo: Number(String(form.custo).replace(",", ".")) || 0,
-            precoVenda: Number(String(form.precoVenda).replace(",", ".")) || 0,
-            quantidade: atual ? atual.quantidade : Number(String(form.quantidade).replace(",", ".")) || 0,
-            estoqueMinimo: Number(String(form.estoqueMinimo).replace(",", ".")) || 1,
+            custo: form.custo === "" ? 0 : Number(String(form.custo).replace(",", ".")) || 0,
+            precoVenda: form.precoVenda === "" ? 0 : Number(String(form.precoVenda).replace(",", ".")) || 0,
+            quantidade: atual
+              ? atual.quantidade
+              : form.quantidade === ""
+              ? 0
+              : Number(String(form.quantidade).replace(",", ".")) || 0,
+            estoqueMinimo:
+              form.estoqueMinimo === ""
+                ? 1
+                : Number(String(form.estoqueMinimo).replace(",", ".")) || 1,
             ativo: true,
           },
         }],
@@ -150,6 +157,7 @@ function Estoque() {
       setForm(null);
     } catch (e) { toast.error(erroMsg(e)); }
   }
+
   async function ajustar() {
     if (!ajuste) return;
     try {
@@ -435,7 +443,7 @@ function Estoque() {
               })()}
               <Campo rotulo={form.id ? "Saldo em estoque" : "Saldo inicial"}>
                 <div className="flex gap-2">
-                  <Input type="number" step="0.01" min="0" value={form.quantidade} disabled={!!form.id} onChange={set("quantidade")} />
+                  <Input type="number" step="0.01" min="0" placeholder="0" value={form.quantidade} disabled={!!form.id} onChange={set("quantidade")} />
                   {form.id && pode("ajustar-estoque") && (
                     <Button
                       type="button"
@@ -452,7 +460,7 @@ function Estoque() {
                   )}
                 </div>
               </Campo>
-              <Campo rotulo="Estoque mínimo"><Input type="number" step="0.01" min="0" value={form.estoqueMinimo} onChange={set("estoqueMinimo")} /></Campo>
+              <Campo rotulo="Estoque mínimo"><Input type="number" step="0.01" min="0" placeholder="1" value={form.estoqueMinimo} onChange={set("estoqueMinimo")} /></Campo>
               <Campo rotulo="Localização" className="sm:col-span-2"><Input value={form.localizacao} onChange={set("localizacao")} /></Campo>
             </div>
           )}
