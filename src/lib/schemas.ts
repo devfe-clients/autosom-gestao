@@ -57,6 +57,7 @@ const base = {
 export const formasPagamento = [
   "Dinheiro",
   "PIX",
+  "QR Code",
   "Débito",
   "Crédito",
   "Boleto",
@@ -64,12 +65,12 @@ export const formasPagamento = [
 ] as const;
 export type FormaPagamento = (typeof formasPagamento)[number];
 
-// Só o PDV tem "A receber" (fiado). Fica separado para não aparecer em OS, compras e financeiro.
+// "A receber" (fiado) existe no PDV e na OS. Fica fora da lista base para não aparecer em compras e financeiro.
 export const formasPagamentoVenda = [...formasPagamento, "A receber"] as const;
 export type FormaPagamentoVenda = (typeof formasPagamentoVenda)[number];
 
-// Na OS temos "Não cobrado" para serviços em garantia, retrabalho ou cortesia
-export const formasPagamentoOS = [...formasPagamento, "Não cobrado"] as const;
+// Na OS temos "A receber" (contas a receber) e "Não cobrado" (garantia, retrabalho ou cortesia)
+export const formasPagamentoOS = [...formasPagamento, "A receber", "Não cobrado"] as const;
 export type FormaPagamentoOS = (typeof formasPagamentoOS)[number];
 
 // ---------- Clientes / veículos ----------

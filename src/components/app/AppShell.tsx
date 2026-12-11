@@ -117,9 +117,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const perm = permDaRota(path, ehOrcamento);
   const permitido = !perm || pode(perm);
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen w-full max-w-full overflow-x-clip print:overflow-visible">
       <aside className="nao-imprimir sticky top-0 hidden h-screen w-64 shrink-0 border-r border-sidebar-border lg:block"><Lateral /></aside>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 max-w-full flex-1 flex-col overflow-x-clip print:overflow-visible">
         <header className="nao-imprimir flex items-center gap-3 border-b px-4 py-3 lg:hidden">
           <Sheet open={aberto} onOpenChange={setAberto}>
             <SheetTrigger asChild><Button variant="ghost" size="icon" aria-label="Menu"><Menu /></Button></SheetTrigger>
@@ -128,7 +128,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <img src="/SELO.png" alt="Adriano Auto Som" className="h-9 w-9 shrink-0 rounded-xl object-contain" />
           <span className="font-display font-bold tracking-widest">ADRIANO AUTO SOM</span>
         </header>
-        <main className="flex-1 p-4 md:p-8 print:p-0">
+        <main className="min-w-0 max-w-full flex-1 p-4 md:p-8 print:p-0">
           {permitido ? children : (
             <div className="mx-auto mt-20 max-w-md text-center">
               <ShieldCheck className="mx-auto h-10 w-10 text-muted-foreground" />

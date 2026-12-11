@@ -9,11 +9,13 @@ import { Campo, PageHeader, SEL, StatusBadge, erroMsg } from "@/components/app/k
 import { gravar, novoId, proximoNumero, useColecao } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
 import { meta } from "@/lib/meta";
-import { brl, centavos, dataBR, dataHoraBR, hojeISO, linkWhatsApp, somaItens, totalItem } from "@/lib/calc";
+import { brl, centavos, dataBR, dataHoraBR, linkWhatsApp, somaItens, totalItem } from "@/lib/calc";
+import { diaLocal, diaParaISO } from "@/lib/datas";
 import { DocumentoOS } from "@/components/app/DocumentoOS";
 import { FichaOficina } from "@/components/app/FichaOficina";
 import { FotosVistoria } from "@/components/app/FotosVistoria";
 import { BadgeAtendimento, ROTULOS_ATENDIMENTO } from "@/components/app/BadgeAtendimento";
+import { CampoMoeda } from "@/components/app/CampoMoeda";
 import {
   estadosChecklist,
   formasPagamento,
@@ -67,6 +69,7 @@ function Editor() {
   const [o, setO] = useState<O | null>(() => (novo ? novaOrdem(id) : null));
   const carregadoIdRef = useRef<string | null>(null);
   const [forma, setForma] = useState<string>("PIX");
+  const [vencReceber, setVencReceber] = useState(() => diaLocal(new Date(Date.now() + 30 * 86_400_000).toISOString()));
   const [prodSel, setProdSel] = useState("");
   const [aba, setAba] = useState<Aba>("dados");
   const [novoServicoItem, setNovoServicoItem] = useState("");
@@ -187,9 +190,14 @@ function Editor() {
   }
   async function pagar() {
     if (!o || !salvo) return void toast.error("Salve a OS antes.");
+    const ehNaoCobrado = forma === "Não cobrado" || total <= 0;
+    const ehAReceber = !ehNaoCobrado && forma === "A receber";
+    if (ehAReceber && !vencReceber) return void toast.error("Informe o vencimento do valor a receber.");
     try {
-      const ehNaoCobrado = forma === "Não cobrado" || total <= 0;
       const formaFinal = ehNaoCobrado ? "Não cobrado" : forma;
+      // O lançamento financeiro usa a DATA DA OS (permite OS retroativa)
+      const diaOS = diaLocal(o.emissao) || diaLocal();
+      const pagoEm = diaOS === diaLocal() ? new Date().toISOString() : diaParaISO(diaOS, o.emissao);
       const reg = { ...o, pago: true, formaPagamento: formaFinal };
       const escritas: any[] = [
         {
@@ -198,10 +206,30 @@ function Editor() {
           acao: "pagamento",
           detalhe: ehNaoCobrado
             ? `Finalizada ${o.numero} · Não cobrado (${o.tipoAtendimento})`
-            : `Pagamento ${o.numero} · ${brl(total)} · ${forma}`,
+            : ehAReceber
+              ? `${o.numero} lançada a receber · ${brl(total)} · vence ${dataBR(`${vencReceber}T12:00:00`)}`
+              : `Pagamento ${o.numero} · ${brl(total)} · ${forma}`,
         },
       ];
-      if (!ehNaoCobrado && total > 0) {
+      if (ehAReceber) {
+        escritas.push({
+          colecao: "lancamentos",
+          acao: "criar",
+          detalhe: `A receber ${o.numero} · ${brl(total)} · ${cliente?.nome ?? ""}`,
+          registro: {
+            id: novoId(),
+            tipo: "receber",
+            descricao: `OS ${o.numero} · ${cliente?.nome ?? ""}`,
+            valor: total,
+            vencimento: vencReceber,
+            formaPagamento: "PIX",
+            categoria: "Serviços",
+            origem: "os",
+            referenciaId: o.id,
+            clienteId: o.clienteId,
+          },
+        });
+      } else if (!ehNaoCobrado && total > 0) {
         escritas.push({
           colecao: "lancamentos",
           acao: "pagamento",
@@ -211,19 +239,20 @@ function Editor() {
             tipo: "receber",
             descricao: `OS ${o.numero} · ${cliente?.nome ?? ""}`,
             valor: total,
-            vencimento: hojeISO(),
-            pagoEm: new Date().toISOString(),
+            vencimento: diaOS,
+            pagoEm,
             formaPagamento: forma as FormaPagamento,
             categoria: "Serviços",
             origem: "os",
             referenciaId: o.id,
             baixadoPor: autor.nome,
+            clienteId: o.clienteId,
           },
         });
       }
       await gravar({ autor, escritas });
       setO(reg);
-      toast.success(ehNaoCobrado ? "OS registrada como Não cobrado" : "Pagamento registrado");
+      toast.success(ehNaoCobrado ? "OS registrada como Não cobrado" : ehAReceber ? "Lançado no contas a receber" : "Pagamento registrado");
     } catch (e) {
       toast.error(erroMsg(e));
     }
@@ -353,6 +382,16 @@ function Editor() {
           <Campo rotulo="Situação"><select className={SEL} value={o.situacaoOrcamento} onChange={(e) => up({ situacaoOrcamento: e.target.value as O["situacaoOrcamento"] })}>{statusOrcamento.map((s) => <option key={s}>{s}</option>)}</select></Campo>
         )}
         <Campo rotulo="Técnico"><Input value={o.tecnico} onChange={(e) => up({ tecnico: e.target.value })} /></Campo>
+        <Campo rotulo={isOS ? "Data da OS" : "Data do orçamento"}>
+          <Input
+            type="date"
+            max={diaLocal()}
+            value={diaLocal(o.emissao)}
+            disabled={isOS && o.pago}
+            title={isOS && o.pago ? "Pagamento já registrado. Reabra o pagamento para alterar a data." : undefined}
+            onChange={(e) => e.target.value && up({ emissao: diaParaISO(e.target.value, o.emissao) })}
+          />
+        </Campo>
         {isOS && (
           <Campo rotulo="Tipo de atendimento">
             <select className={SEL} value={o.tipoAtendimento ?? "normal"} onChange={(e) => up({ tipoAtendimento: e.target.value as O["tipoAtendimento"] })}>
@@ -453,10 +492,10 @@ function Editor() {
         <h2 className="mb-3 font-display text-lg font-bold">Serviços e peças</h2>
         <div className="space-y-2">
           {o.itens.map((i, idx) => (
-            <div key={i.id} className="grid grid-cols-[1fr_70px_110px_130px_100px_40px] items-center gap-2 text-sm">
+            <div key={i.id} className="grid grid-cols-[1fr_70px_130px_130px_100px_40px] items-center gap-2 text-sm">
               <Input value={i.descricao} disabled={i.tipo === "produto"} onChange={(e) => upItem(idx, { descricao: e.target.value })} />
               <Input type="number" step="0.01" min="0" value={i.quantidade} disabled={i.baixado} onChange={(e) => upItem(idx, { quantidade: Number(e.target.value) })} />
-              <Input type="number" step="0.01" value={i.valorUnitario} onChange={(e) => upItem(idx, { valorUnitario: Number(e.target.value) })} />
+              <CampoMoeda valor={i.valorUnitario} onValor={(v) => upItem(idx, { valorUnitario: v })} />
               <select className={SEL} value={i.garantia || "Sem garantia"} onChange={(e) => upItem(idx, { garantia: e.target.value })}>
                 {opcoesGarantia.map((g) => <option key={g} value={g}>{g}</option>)}
               </select>
@@ -472,13 +511,17 @@ function Editor() {
         </div>
         <div className="mt-4 flex flex-col items-end gap-1 text-sm">
           <span>Subtotal {brl(subtotal)}</span>
-          <label className="flex items-center gap-2">Desconto <Input type="number" className="w-28" value={o.descontoGeral} onChange={(e) => up({ descontoGeral: Number(e.target.value) })} /></label>
+          <label className="flex items-center gap-2">Desconto <CampoMoeda className="w-32" valor={o.descontoGeral} onValor={(v) => up({ descontoGeral: v })} /></label>
           <span className="font-display text-2xl font-bold">Total {brl(total)}</span>
-          {o.pago && (
+          {o.pago && (o.formaPagamento === "A receber" ? (
+            <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+              A receber (lançado no Financeiro)
+            </span>
+          ) : (
             <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
               {o.formaPagamento === "Não cobrado" || total <= 0 ? "Não cobrado" : `Pago (${o.formaPagamento || "Sim"})`}
             </span>
-          )}
+          ))}
         </div>
       </section>
 
@@ -494,12 +537,22 @@ function Editor() {
                   ))}
                 </select>
               </Campo>
+              {forma === "A receber" && total > 0 && (
+                <Campo rotulo="Vencimento" className="w-44">
+                  <Input type="date" value={vencReceber} onChange={(e) => setVencReceber(e.target.value)} />
+                </Campo>
+              )}
               <Button onClick={() => void pagar()}>
                 <Wallet className="mr-1 h-4 w-4" />
                 {forma === "Não cobrado" || total <= 0
                   ? "Registrar (Não cobrado)"
-                  : `Registrar pagamento ${brl(total)}`}
+                  : forma === "A receber"
+                    ? `Lançar a receber ${brl(total)}`
+                    : `Registrar pagamento ${brl(total)}`}
               </Button>
+              {forma !== "A receber" && forma !== "Não cobrado" && total > 0 && (
+                <p className="w-full text-xs text-muted-foreground">O recebimento entra no Financeiro com a data da OS: {dataBR(`${diaLocal(o.emissao)}T12:00:00`)}.</p>
+              )}
             </>
           ) : (
             ehProprietaria && (

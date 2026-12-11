@@ -1,16 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Minus, Plus, Printer, Trash2 } from "lucide-react";
+import { Minus, Pencil, Plus, Printer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Bipador } from "@/components/app/Bipador";
 import { NotinhaBalcao } from "@/components/app/NotinhaBalcao";
+import { CampoMoeda } from "@/components/app/CampoMoeda";
 import { Campo, PageHeader, SEL, Tabela, TD, Vazio, erroMsg } from "@/components/app/kit";
 import { gravar, novoId, proximoNumero, useColecao } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
 import { meta } from "@/lib/meta";
 import { brl, centavos, dataHoraBR, hojeISO } from "@/lib/calc";
+import { diaLocal, diaParaISO } from "@/lib/datas";
 import { formasPagamentoVenda, type Cliente, type FormaPagamentoVenda, type Lancamento, type Produto, type Venda } from "@/lib/schemas";
 
 export const Route = createFileRoute("/pdv")({
@@ -19,6 +22,7 @@ export const Route = createFileRoute("/pdv")({
 });
 
 type Item = { produtoId: string; descricao: string; codigoBarras: string; quantidade: number; valorUnitario: number; custoUnitario: number; garantia: string; max: number };
+type Edicao = { venda: Venda; forma: FormaPagamentoVenda; dia: string; venc: string };
 
 const GARANTIAS_PDV = ["Sem garantia", "3 meses", "6 meses", "1 ano", "3 anos", "5 anos", "Permanente"];
 
@@ -31,12 +35,14 @@ function PDV() {
   const { dados: lancamentos } = useColecao<Lancamento>("lancamentos", ehProprietaria);
   const [itens, setItens] = useState<Item[]>([]);
   const [busca, setBusca] = useState("");
-  const [desconto, setDesconto] = useState("0");
+  const [desconto, setDesconto] = useState(0);
   const [forma, setForma] = useState<FormaPagamentoVenda>("PIX");
   const [recebido, setRecebido] = useState("");
   const [cliente, setCliente] = useState("");
   const [clienteId, setClienteId] = useState("");
   const [vencimento, setVencimento] = useState(hojeISO());
+  const [dataVenda, setDataVenda] = useState(diaLocal());
+  const [edicao, setEdicao] = useState<Edicao | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [impressao, setImpressao] = useState<{ venda: Venda; chave: number } | null>(null);
 
@@ -66,7 +72,7 @@ function PDV() {
   }, [produtos, adicionar]);
 
   const subtotal = centavos(itens.reduce((s, i) => s + i.quantidade * i.valorUnitario, 0));
-  const desc = Math.min(subtotal, Math.max(0, Number(desconto) || 0));
+  const desc = Math.min(subtotal, Math.max(0, desconto || 0));
   const total = centavos(subtotal - desc);
   const aReceber = forma === "A receber";
   const rec = aReceber ? 0 : forma === "Dinheiro" ? Number(recebido) || 0 : total;
@@ -86,11 +92,13 @@ function PDV() {
 
   async function finalizar() {
     if (aReceber && !clienteId) return void toast.error("Para vender a receber, selecione um cliente cadastrado.");
+    if (!dataVenda) return void toast.error("Informe a data da venda.");
+    if (dataVenda > diaLocal()) return void toast.error("A data da venda não pode ser no futuro.");
     setSalvando(true);
     try {
       const id = novoId();
       const numero = await proximoNumero("vendas", "V");
-      const agora = new Date().toISOString();
+      const agora = diaParaISO(dataVenda);
       const venda: Venda = { id, numero, itens: itens.map(({ max: _m, ...i }) => i), subtotal, desconto: desc, total, formaPagamento: forma, valorRecebido: rec, troco, clienteId, clienteNome: cliente, data: agora };
       await gravar({
         autor,
@@ -98,7 +106,7 @@ function PDV() {
           { colecao: "vendas", acao: "venda", detalhe: `Venda ${numero} · ${brl(total)} · ${forma}`, registro: venda },
           forma === "A receber"
             ? { colecao: "lancamentos", acao: "criar", detalhe: `A receber venda ${numero} · ${brl(total)} · ${cliente}`, registro: { id: novoId(), tipo: "receber", descricao: `Venda balcão ${numero} · ${cliente}`, valor: total, vencimento, formaPagamento: "PIX", categoria: "Vendas balcão", origem: "pdv", referenciaId: id, clienteId } }
-            : { colecao: "lancamentos", acao: "pagamento", detalhe: `Recebido venda ${numero} · ${brl(total)}`, registro: { id: novoId(), tipo: "receber", descricao: `Venda balcão ${numero}${cliente ? ` · ${cliente}` : ""}`, valor: total, vencimento: hojeISO(), pagoEm: agora, formaPagamento: forma, categoria: "Vendas balcão", origem: "pdv", referenciaId: id, baixadoPor: autor.nome, clienteId } },
+            : { colecao: "lancamentos", acao: "pagamento", detalhe: `Recebido venda ${numero} · ${brl(total)}`, registro: { id: novoId(), tipo: "receber", descricao: `Venda balcão ${numero}${cliente ? ` · ${cliente}` : ""}`, valor: total, vencimento: dataVenda, pagoEm: agora, formaPagamento: forma, categoria: "Vendas balcão", origem: "pdv", referenciaId: id, baixadoPor: autor.nome, clienteId } },
         ],
         movimentos: itens.map((i) => ({ produtoId: i.produtoId, delta: -Number(i.quantidade.toFixed(2)), origem: "pdv" as const, referenciaId: id, observacao: `Venda ${numero}` })),
       });
@@ -106,7 +114,7 @@ function PDV() {
         duration: 10000,
         action: { label: "Imprimir notinha", onClick: () => imprimirNotinha(venda) },
       });
-      setItens([]); setDesconto("0"); setRecebido(""); setCliente(""); setClienteId(""); setVencimento(hojeISO());
+      setItens([]); setDesconto(0); setRecebido(""); setCliente(""); setClienteId(""); setVencimento(hojeISO()); setDataVenda(diaLocal());
     } catch (e) { toast.error(erroMsg(e)); } finally { setSalvando(false); }
   }
 
@@ -126,6 +134,54 @@ function PDV() {
       });
       toast.success(`Venda ${v.numero} excluída e estoque devolvido`);
     } catch (e) { toast.error(erroMsg(e)); }
+  }
+
+  function abrirEdicao(v: Venda) {
+    const l = lancamentos.find((x) => x.origem === "pdv" && x.referenciaId === v.id);
+    setEdicao({ venda: v, forma: v.formaPagamento, dia: diaLocal(v.data), venc: l?.vencimento || hojeISO() });
+  }
+
+  async function salvarEdicao() {
+    if (!edicao || !ehProprietaria) return;
+    const { venda: v, forma: f, dia, venc } = edicao;
+    if (!dia) return void toast.error("Informe a data da venda.");
+    if (dia > diaLocal()) return void toast.error("A data da venda não pode ser no futuro.");
+    if (f === "A receber" && !v.clienteId) return void toast.error("Venda a receber exige cliente cadastrado, e esta venda não tem cliente vinculado.");
+    if (f === "A receber" && !venc) return void toast.error("Informe o vencimento.");
+    const vinculado = lancamentos.find((l) => l.origem === "pdv" && l.referenciaId === v.id);
+    const temRecebimentos = !!vinculado && v.formaPagamento === "A receber" && ((vinculado.pagamentos?.length ?? 0) > 0 || (vinculado.valorPago ?? 0) > 0);
+    if (temRecebimentos && f !== v.formaPagamento) {
+      return void toast.error("Esta venda já tem recebimentos registrados no Financeiro. Estorne-os lá antes de trocar a forma de pagamento.");
+    }
+    const dataISO = diaParaISO(dia, v.data);
+    const valorRecebido = f === "Dinheiro" ? (v.formaPagamento === "Dinheiro" ? v.valorRecebido : v.total) : f === "A receber" ? 0 : v.total;
+    const nova: Venda = { ...v, formaPagamento: f, data: dataISO, valorRecebido, troco: f === "Dinheiro" ? Math.max(0, centavos(valorRecebido - v.total)) : 0 };
+    const base = vinculado ?? {
+      id: novoId(),
+      tipo: "receber" as const,
+      descricao: `Venda balcão ${v.numero}${v.clienteNome ? ` · ${v.clienteNome}` : ""}`,
+      categoria: "Vendas balcão",
+      origem: "pdv" as const,
+      referenciaId: v.id,
+      clienteId: v.clienteId,
+    };
+    const lanc = temRecebimentos
+      ? { ...base, vencimento: venc }
+      : f === "A receber"
+        ? { ...base, valor: v.total, vencimento: venc, pagoEm: "", valorPago: 0, pagamentos: [], dataUltimoPagamento: "", baixadoPor: "", formaPagamento: "PIX" as const }
+        : { ...base, valor: v.total, vencimento: dia, pagoEm: dataISO, valorPago: v.total, pagamentos: [], dataUltimoPagamento: "", baixadoPor: vinculado?.baixadoPor || autor.nome, formaPagamento: f };
+    setSalvando(true);
+    try {
+      await gravar({
+        autor,
+        escritas: [
+          { colecao: "vendas", acao: "alterar", detalhe: `Venda ${v.numero} editada · ${v.formaPagamento} → ${f} · ${dataHoraBR(v.data)} → ${dataHoraBR(dataISO)}`, registro: nova },
+          { colecao: "lancamentos", acao: vinculado ? "alterar" : "criar", detalhe: `Lançamento da venda ${v.numero} sincronizado`, registro: lanc },
+        ],
+      });
+      toast.success(`Venda ${v.numero} atualizada`);
+      setEdicao(null);
+    } catch (e) { toast.error(erroMsg(e)); } finally { setSalvando(false); }
   }
 
   const sugestoes = busca.length >= 2 ? produtos.filter((p) => p.nome.toLowerCase().includes(busca.toLowerCase())).slice(0, 6) : [];
@@ -213,7 +269,15 @@ function PDV() {
               )}
             </div>
           </Campo>
-          <Campo rotulo="Desconto (R$)"><Input type="number" value={desconto} onChange={(e) => setDesconto(e.target.value)} /></Campo>
+          <Campo rotulo="Data da venda">
+            <div>
+              <Input type="date" max={diaLocal()} value={dataVenda} onChange={(e) => setDataVenda(e.target.value)} />
+              {dataVenda && dataVenda !== diaLocal() && (
+                <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400">Atenção: venda com data retroativa.</p>
+              )}
+            </div>
+          </Campo>
+          <Campo rotulo="Desconto (R$)"><CampoMoeda valor={desconto} onValor={setDesconto} /></Campo>
           <Campo rotulo="Forma de pagamento"><select className={SEL} value={forma} onChange={(e) => setForma(e.target.value as FormaPagamentoVenda)}>{formasPagamentoVenda.map((f) => <option key={f}>{f}</option>)}</select></Campo>
           {aReceber && <Campo rotulo="Vencimento"><Input type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} /></Campo>}
           {forma === "Dinheiro" && <Campo rotulo="Valor recebido"><Input type="number" value={recebido} onChange={(e) => setRecebido(e.target.value)} /></Campo>}
@@ -240,7 +304,10 @@ function PDV() {
               <td className={`${TD} whitespace-nowrap text-right`}>
                 <Button size="icon" variant="ghost" title="Imprimir notinha" onClick={() => imprimirNotinha(v)}><Printer className="h-4 w-4" /></Button>
                 {ehProprietaria && (
-                  <Button size="icon" variant="ghost" title="Excluir venda" className="text-destructive hover:text-destructive" onClick={() => void excluirVenda(v)}><Trash2 className="h-4 w-4" /></Button>
+                  <>
+                    <Button size="icon" variant="ghost" title="Editar venda (data e pagamento)" onClick={() => abrirEdicao(v)}><Pencil className="h-4 w-4" /></Button>
+                    <Button size="icon" variant="ghost" title="Excluir venda" className="text-destructive hover:text-destructive" onClick={() => void excluirVenda(v)}><Trash2 className="h-4 w-4" /></Button>
+                  </>
                 )}
               </td>
             </tr>
@@ -248,6 +315,38 @@ function PDV() {
         </Tabela>
       </div>
     </div>
+    <Dialog open={!!edicao} onOpenChange={(aberto) => !aberto && setEdicao(null)}>
+      <DialogContent className="max-w-md print:hidden">
+        <DialogHeader><DialogTitle>Editar venda {edicao?.venda.numero}</DialogTitle></DialogHeader>
+        {edicao && (
+          <div className="grid gap-3">
+            <p className="text-sm text-muted-foreground">
+              Total {brl(edicao.venda.total)}{edicao.venda.clienteNome ? ` · ${edicao.venda.clienteNome}` : ""}
+            </p>
+            <Campo rotulo="Data da venda">
+              <Input type="date" max={diaLocal()} value={edicao.dia} onChange={(e) => setEdicao({ ...edicao, dia: e.target.value })} />
+            </Campo>
+            <Campo rotulo="Forma de pagamento">
+              <select className={SEL} value={edicao.forma} onChange={(e) => setEdicao({ ...edicao, forma: e.target.value as FormaPagamentoVenda })}>
+                {formasPagamentoVenda.map((f) => <option key={f}>{f}</option>)}
+              </select>
+            </Campo>
+            {edicao.forma === "A receber" && (
+              <Campo rotulo="Vencimento">
+                <Input type="date" value={edicao.venc} onChange={(e) => setEdicao({ ...edicao, venc: e.target.value })} />
+              </Campo>
+            )}
+            <p className="text-xs text-muted-foreground">
+              O lançamento no Financeiro é atualizado junto. Itens e valores não mudam aqui; para isso, exclua e refaça a venda.
+            </p>
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="secondary" onClick={() => setEdicao(null)}>Cancelar</Button>
+          <Button disabled={salvando} onClick={() => void salvarEdicao()}>Salvar alterações</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     <NotinhaBalcao venda={impressao?.venda ?? null} />
     </>
   );

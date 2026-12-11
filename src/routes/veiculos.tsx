@@ -18,6 +18,58 @@ export const Route = createFileRoute("/veiculos")({
 
 const VAZIO = { clienteId: "", placa: "", marca: "", modelo: "", ano: String(new Date().getFullYear()), cor: "", observacoes: "" };
 
+const MARCAS_POPULARES = [
+  "Volkswagen", "Fiat", "Chevrolet", "Ford", "Hyundai", "Toyota", "Honda", "Renault", "Jeep", "Nissan",
+  "BYD", "Citroën", "Peugeot", "BMW", "Mercedes-Benz", "Chery", "Mitsubishi", "Kia", "Audi", "Volvo",
+  "GWM", "RAM", "Land Rover", "Suzuki", "JAC", "Porsche", "Dodge", "Mini", "Lexus", "Subaru", "Troller", "Iveco",
+];
+
+const MODELOS: Record<string, string[]> = {
+  Volkswagen: ["Gol", "Voyage", "Fox", "Polo", "Virtus", "T-Cross", "Nivus", "Taos", "Tera", "Saveiro", "Amarok", "Up!", "Jetta", "Golf", "Tiguan", "Fusca", "Kombi", "Parati", "Santana", "Passat"],
+  Fiat: ["Uno", "Mobi", "Argo", "Cronos", "Palio", "Siena", "Grand Siena", "Strada", "Toro", "Pulse", "Fastback", "Fiorino", "Doblò", "Punto", "Idea", "Weekend", "Ducato", "Titano", "Marea", "Bravo"],
+  Chevrolet: ["Onix", "Onix Plus", "Prisma", "Celta", "Corsa", "Classic", "Cobalt", "Spin", "Tracker", "Montana", "S10", "Cruze", "Equinox", "Trailblazer", "Agile", "Astra", "Vectra", "Meriva", "Zafira", "Spark"],
+  Ford: ["Ka", "Ka Sedan", "Fiesta", "Focus", "EcoSport", "Ranger", "Territory", "Bronco Sport", "Maverick", "Fusion", "Edge", "Courier", "F-250", "Mustang", "Escort"],
+  Hyundai: ["HB20", "HB20S", "Creta", "Tucson", "ix35", "Santa Fe", "i30", "Azera", "Elantra", "Kona", "HR"],
+  Toyota: ["Corolla", "Corolla Cross", "Yaris", "Yaris Sedan", "Etios", "Hilux", "SW4", "RAV4", "Camry", "Prius"],
+  Honda: ["Civic", "City", "Fit", "HR-V", "WR-V", "CR-V", "ZR-V", "Accord"],
+  Renault: ["Kwid", "Sandero", "Logan", "Stepway", "Duster", "Oroch", "Captur", "Kardian", "Clio", "Fluence", "Symbol", "Megane", "Master"],
+  Jeep: ["Renegade", "Compass", "Commander", "Wrangler", "Grand Cherokee", "Cherokee"],
+  Nissan: ["Kicks", "Versa", "March", "Sentra", "Frontier", "Livina", "Tiida"],
+  BYD: ["Dolphin", "Dolphin Mini", "Song Plus", "Song Pro", "Seal", "Yuan Plus", "Han", "Tan", "King", "Shark"],
+  "Citroën": ["C3", "C3 Aircross", "C4 Cactus", "C4 Lounge", "Aircross", "Basalt", "Xsara Picasso", "Jumpy", "Berlingo"],
+  Peugeot: ["208", "2008", "3008", "206", "207", "307", "308", "408", "Partner", "Expert", "Boxer"],
+  BMW: ["116i", "118i", "320i", "330e", "530e", "X1", "X3", "X5", "X6"],
+  "Mercedes-Benz": ["Classe A", "Classe C", "Classe E", "CLA", "GLA", "GLC", "Sprinter", "Vito"],
+  Chery: ["Tiggo 2", "Tiggo 3X", "Tiggo 5X", "Tiggo 7", "Tiggo 8", "Arrizo 5", "Arrizo 6", "QQ", "Celer"],
+  Mitsubishi: ["L200 Triton", "Pajero", "Pajero Sport", "Pajero TR4", "ASX", "Outlander", "Eclipse Cross", "Lancer"],
+  Kia: ["Sportage", "Cerato", "Picanto", "Soul", "Sorento", "Stonic", "Seltos", "Bongo"],
+  Audi: ["A3", "A4", "A5", "Q3", "Q5", "Q7", "Q8"],
+  Volvo: ["XC40", "XC60", "XC90", "EX30"],
+  GWM: ["Haval H6", "Haval Jolion", "Ora 03", "Poer"],
+  RAM: ["Rampage", "1500", "2500", "3500"],
+  "Land Rover": ["Range Rover Evoque", "Range Rover Velar", "Discovery Sport", "Defender"],
+  Suzuki: ["Jimny", "Vitara", "Swift", "S-Cross"],
+};
+
+const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+const APELIDOS: Record<string, string> = { vw: "Volkswagen", volks: "Volkswagen", gm: "Chevrolet", mercedes: "Mercedes-Benz", "mercedes benz": "Mercedes-Benz", "caoa chery": "Chery" };
+
+// Corrige a grafia de marcas conhecidas ("fiat" → "Fiat", "vw" → "Volkswagen"); marcas desconhecidas ficam como digitadas.
+function marcaCanonica(txt: string) {
+  const n = norm(txt);
+  if (!n) return "";
+  return APELIDOS[n] ?? MARCAS_POPULARES.find((m) => norm(m) === n) ?? txt.trim();
+}
+
+function unicos(lista: string[]) {
+  const mapa = new Map<string, string>();
+  for (const s of lista) {
+    const t = s.trim();
+    if (t && !mapa.has(norm(t))) mapa.set(norm(t), t);
+  }
+  return [...mapa.values()].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
 function Veiculos() {
   const { autor, pode } = useAuth();
   const { dados } = useColecao<Veiculo>("veiculos");
@@ -64,6 +116,15 @@ function Veiculos() {
     } catch (e) { toast.error(erroMsg(e)); }
   }
   const set = (k: keyof typeof VAZIO) => (e: { target: { value: string } }) => setForm((f) => f && { ...f, [k]: e.target.value });
+  // Sugestões = lista popular + o que já existe cadastrado no sistema
+  const marcasSugeridas = unicos([...MARCAS_POPULARES, ...dados.map((v) => marcaCanonica(v.marca ?? ""))]);
+  const marcaAtual = marcaCanonica(form?.marca ?? "");
+  const modelosSugeridos = unicos([
+    ...(marcaAtual ? MODELOS[marcaAtual] ?? [] : Object.values(MODELOS).flat()),
+    ...dados
+      .filter((v) => !marcaAtual || norm(marcaCanonica(v.marca ?? "")) === norm(marcaAtual))
+      .map((v) => v.modelo ?? ""),
+  ]);
   return (
     <div>
       <PageHeader titulo="Veículos" descricao={`${dados.length} cadastrados`} acoes={<Button onClick={() => setForm({ ...VAZIO })}><Plus className="mr-1 h-4 w-4" />Novo veículo</Button>} />
@@ -98,8 +159,27 @@ function Veiculos() {
               </Campo>
               <Campo rotulo="Placa (opcional)"><Input value={form.placa} onChange={set("placa")} className="font-mono uppercase" placeholder="ABC1234 ou ABC1D23" /></Campo>
               <Campo rotulo="Ano"><Input type="number" value={form.ano} onChange={set("ano")} /></Campo>
-              <Campo rotulo="Marca (opcional)"><Input value={form.marca} onChange={set("marca")} /></Campo>
-              <Campo rotulo="Modelo (opcional)"><Input value={form.modelo} onChange={set("modelo")} /></Campo>
+              <Campo rotulo="Marca (opcional)">
+                <Input
+                  value={form.marca}
+                  onChange={set("marca")}
+                  onBlur={() => setForm((f) => f && { ...f, marca: marcaCanonica(f.marca) })}
+                  list="sugestoes-marcas"
+                  autoComplete="off"
+                  placeholder="Digite ou escolha"
+                />
+                <datalist id="sugestoes-marcas">{marcasSugeridas.map((m) => <option key={m} value={m} />)}</datalist>
+              </Campo>
+              <Campo rotulo="Modelo (opcional)">
+                <Input
+                  value={form.modelo}
+                  onChange={set("modelo")}
+                  list="sugestoes-modelos"
+                  autoComplete="off"
+                  placeholder={marcaAtual ? `Modelos ${marcaAtual}` : "Digite ou escolha"}
+                />
+                <datalist id="sugestoes-modelos">{modelosSugeridos.map((m) => <option key={m} value={m} />)}</datalist>
+              </Campo>
               <Campo rotulo="Cor"><Input value={form.cor} onChange={set("cor")} /></Campo>
               <Campo rotulo="Observações"><Input value={form.observacoes} onChange={set("observacoes")} /></Campo>
             </div>

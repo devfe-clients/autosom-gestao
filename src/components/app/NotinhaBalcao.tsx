@@ -6,6 +6,8 @@ export function NotinhaBalcao({ venda }: { venda: Venda | null }) {
   const EMPRESA = useEmpresa();
   if (!venda) return null;
   const dinheiro = venda.formaPagamento === "Dinheiro";
+  //data real cadastrada da venda (inclusive retroativa); "AAAA-MM-DD" vira meio-dia local para não voltar 1 dia
+  const dataVenda = /^\d{4}-\d{2}-\d{2}$/.test(venda.data) ? `${venda.data}T12:00:00` : venda.data;
   return (
     <div className="area-impressao hidden print:block">
       <style>{`@page { size: auto; margin: 5mm; }`}</style>
@@ -22,7 +24,7 @@ export function NotinhaBalcao({ venda }: { venda: Venda | null }) {
         <div className="border-b border-dashed border-black py-2">
           <p className="text-center font-bold">NOTINHA DE BALCÃO</p>
           <p>Nº {venda.numero}</p>
-          <p>Data: {dataHoraBR(venda.data)}</p>
+          <p>Data da venda: {dataHoraBR(dataVenda)}</p>
           {venda.clienteNome && <p>Cliente: {venda.clienteNome}</p>}
           {venda.criadoPorNome && <p>Vendedor: {venda.criadoPorNome}</p>}
         </div>
