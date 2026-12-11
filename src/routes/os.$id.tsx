@@ -70,6 +70,7 @@ function Editor() {
   const carregadoIdRef = useRef<string | null>(null);
   const [forma, setForma] = useState<string>("PIX");
   const [vencReceber, setVencReceber] = useState(() => diaLocal(new Date(Date.now() + 30 * 86_400_000).toISOString()));
+  const [dataPagamento, setDataPagamento] = useState(() => diaLocal());
   const [prodSel, setProdSel] = useState("");
   const [aba, setAba] = useState<Aba>("dados");
   const [novoServicoItem, setNovoServicoItem] = useState("");
@@ -195,9 +196,8 @@ function Editor() {
     if (ehAReceber && !vencReceber) return void toast.error("Informe o vencimento do valor a receber.");
     try {
       const formaFinal = ehNaoCobrado ? "Não cobrado" : forma;
-      // O lançamento financeiro usa a DATA DA OS (permite OS retroativa)
-      const diaOS = diaLocal(o.emissao) || diaLocal();
-      const pagoEm = diaOS === diaLocal() ? new Date().toISOString() : diaParaISO(diaOS, o.emissao);
+      const diaEfetivo = dataPagamento || diaLocal();
+      const pagoEm = diaEfetivo === diaLocal() ? new Date().toISOString() : diaParaISO(diaEfetivo);
       const reg = { ...o, pago: true, formaPagamento: formaFinal };
       const escritas: any[] = [
         {
@@ -239,7 +239,7 @@ function Editor() {
             tipo: "receber",
             descricao: `OS ${o.numero} · ${cliente?.nome ?? ""}`,
             valor: total,
-            vencimento: diaOS,
+            vencimento: diaEfetivo,
             pagoEm,
             formaPagamento: forma as FormaPagamento,
             categoria: "Serviços",
@@ -542,6 +542,11 @@ function Editor() {
                   <Input type="date" value={vencReceber} onChange={(e) => setVencReceber(e.target.value)} />
                 </Campo>
               )}
+              {forma !== "A receber" && forma !== "Não cobrado" && total > 0 && (
+                <Campo rotulo="Data do pagamento" className="w-44">
+                  <Input type="date" value={dataPagamento} onChange={(e) => setDataPagamento(e.target.value)} />
+                </Campo>
+              )}
               <Button onClick={() => void pagar()}>
                 <Wallet className="mr-1 h-4 w-4" />
                 {forma === "Não cobrado" || total <= 0
@@ -550,9 +555,6 @@ function Editor() {
                     ? `Lançar a receber ${brl(total)}`
                     : `Registrar pagamento ${brl(total)}`}
               </Button>
-              {forma !== "A receber" && forma !== "Não cobrado" && total > 0 && (
-                <p className="w-full text-xs text-muted-foreground">O recebimento entra no Financeiro com a data da OS: {dataBR(`${diaLocal(o.emissao)}T12:00:00`)}.</p>
-              )}
             </>
           ) : (
             ehProprietaria && (

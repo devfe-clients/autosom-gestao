@@ -169,7 +169,7 @@ export function atendimentosDoPeriodo(
         clienteNome: "",
         veiculoId: o.veiculoId,
         total,
-        situacao: !o.pago
+        situacao: !o.pago || o.formaPagamento === "A receber"
           ? "A receber"
           : o.formaPagamento === "Não cobrado" || total <= 0
             ? "Não cobrado"

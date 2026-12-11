@@ -236,9 +236,11 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
             </div>
             {o.pago && (
               <p className="text-right font-bold">
-                {o.formaPagamento === "Não cobrado" || total <= 0
-                  ? "NÃO COBRADO (GARANTIA / RETRABALHO)"
-                  : "PAGO"}
+                {o.formaPagamento === "A receber"
+                  ? "A RECEBER"
+                  : o.formaPagamento === "Não cobrado" || total <= 0
+                    ? "NÃO COBRADO (GARANTIA / RETRABALHO)"
+                    : "PAGO"}
               </p>
             )}
           </div>

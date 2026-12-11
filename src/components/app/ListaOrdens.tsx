@@ -85,11 +85,19 @@ export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
                 </div>
               </td>
               <td className={TD}>
-                {o.pago
-                  ? o.formaPagamento === "Não cobrado" || (somaItens(o.itens) - o.descontoGeral) <= 0
-                    ? "Não cobrado"
-                    : "Sim"
-                  : "—"}
+                {o.pago ? (
+                  o.formaPagamento === "A receber" ? (
+                    <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                      A receber
+                    </span>
+                  ) : o.formaPagamento === "Não cobrado" || (somaItens(o.itens) - o.descontoGeral) <= 0 ? (
+                    "Não cobrado"
+                  ) : (
+                    "Sim"
+                  )
+                ) : (
+                  "—"
+                )}
               </td>
             </tr>
           ))}
