@@ -71,6 +71,7 @@ function Editor() {
   const [forma, setForma] = useState<string>("PIX");
   const [vencReceber, setVencReceber] = useState(() => diaLocal(new Date(Date.now() + 30 * 86_400_000).toISOString()));
   const [dataPagamento, setDataPagamento] = useState(() => diaLocal());
+  const [buscaCliente, setBuscaCliente] = useState("");
   const [prodSel, setProdSel] = useState("");
   const [aba, setAba] = useState<Aba>("dados");
   const [novoServicoItem, setNovoServicoItem] = useState("");
@@ -168,7 +169,24 @@ function Editor() {
     try {
       const numero = o.numero || (await proximoNumero("ordens", isOS ? "OS" : "ORC"));
       const reg = { ...o, ...extra, numero };
-      await gravar({ autor, escritas: [{ colecao: "ordens", registro: reg, ...(acao ? { acao } : {}), ...(detalhe ? { detalhe } : {}) }] });
+      const escritas: any[] = [{ colecao: "ordens", registro: reg, ...(acao ? { acao } : {}), ...(detalhe ? { detalhe } : {}) }];
+
+      // Se a data da OS foi alterada e já houver lançamento financeiro, atualiza a data no Financeiro também
+      const lancamentoVinculado = lancamentos.find((l) => l.origem === "os" && l.referenciaId === o.id);
+      if (lancamentoVinculado && salvo && diaLocal(reg.emissao) !== diaLocal(salvo.emissao)) {
+        const novoDia = diaLocal(reg.emissao);
+        escritas.push({
+          colecao: "lancamentos",
+          registro: {
+            ...lancamentoVinculado,
+            vencimento: novoDia,
+            ...(lancamentoVinculado.pagoEm ? { pagoEm: diaParaISO(novoDia, lancamentoVinculado.pagoEm) } : {}),
+          },
+          detalhe: `Data da OS ${numero} ajustada para ${dataBR(`${novoDia}T12:00:00`)}`,
+        });
+      }
+
+      await gravar({ autor, escritas });
       setO(reg);
       carregadoIdRef.current = reg.id;
       toast.success(`${numero} salvo`);
@@ -196,9 +214,13 @@ function Editor() {
     if (ehAReceber && !vencReceber) return void toast.error("Informe o vencimento do valor a receber.");
     try {
       const formaFinal = ehNaoCobrado ? "Não cobrado" : forma;
-      const diaEfetivo = dataPagamento || diaLocal();
+      const diaEfetivo = dataPagamento || diaLocal(o.emissao) || diaLocal();
       const pagoEm = diaEfetivo === diaLocal() ? new Date().toISOString() : diaParaISO(diaEfetivo);
-      const reg = { ...o, pago: true, formaPagamento: formaFinal };
+      // Garante que a emissão da OS acompanhe a data retroativa informada no pagamento
+      const emissaoFinal = diaEfetivo !== diaLocal() && diaLocal(o.emissao) === diaLocal()
+        ? diaParaISO(diaEfetivo, o.emissao)
+        : o.emissao;
+      const reg = { ...o, emissao: emissaoFinal, pago: true, formaPagamento: formaFinal };
       const escritas: any[] = [
         {
           colecao: "ordens",
@@ -374,7 +396,47 @@ function Editor() {
       </div>
       <div className={`${painel("dados")} space-y-5`}>
       <section className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Campo rotulo="Cliente"><select className={SEL} value={o.clienteId} onChange={(e) => up({ clienteId: e.target.value, veiculoId: "" })}><option value="">Selecione…</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome || "Sem nome"}{c.telefone ? ` · ${c.telefone}` : ""}</option>)}</select></Campo>
+        <Campo rotulo="Cliente">
+          <div className="space-y-1">
+            <select
+              className={SEL}
+              value={o.clienteId}
+              onChange={(e) => {
+                up({ clienteId: e.target.value, veiculoId: "" });
+                setBuscaCliente("");
+              }}
+            >
+              <option value="">Selecione…</option>
+              {clientes
+                .filter((c) => {
+                  if (!buscaCliente.trim()) return true;
+                  const t = buscaCliente.trim().toLowerCase();
+                  const dig = buscaCliente.replace(/\D/g, "");
+                  const telDig = (c.telefone || "").replace(/\D/g, "");
+                  return c.nome.toLowerCase().includes(t) || (dig.length >= 3 && telDig.includes(dig)) || c.id === o.clienteId;
+                })
+                .map((c) => (
+                  <option key={c.id} value={c.id}>{c.nome || "Sem nome"}</option>
+                ))}
+            </select>
+            <Input
+              className="h-7 text-xs"
+              placeholder="Puxar por telefone ou nome..."
+              value={buscaCliente}
+              onChange={(e) => {
+                const txt = e.target.value;
+                setBuscaCliente(txt);
+                const dig = txt.replace(/\D/g, "");
+                if (dig.length >= 8) {
+                  const achado = clientes.find((c) => (c.telefone || "").replace(/\D/g, "").includes(dig));
+                  if (achado && achado.id !== o.clienteId) {
+                    up({ clienteId: achado.id, veiculoId: "" });
+                  }
+                }
+              }}
+            />
+          </div>
+        </Campo>
         <Campo rotulo="Veículo"><select className={SEL} value={o.veiculoId} onChange={(e) => up({ veiculoId: e.target.value })}><option value="">{isOS ? "Selecione…" : "(opcional)"}</option>{veiculos.filter((v) => v.clienteId === o.clienteId).map((v) => <option key={v.id} value={v.id}>{v.placa ? `${v.placa} · ` : ""}{[v.marca, v.modelo].filter(Boolean).join(" ") || "Sem modelo"}</option>)}</select></Campo>
         {isOS ? (
           <Campo rotulo="Status"><select className={SEL} value={o.status} onChange={(e) => up({ status: e.target.value as O["status"] })}>{statusOS.map((s) => <option key={s}>{s}</option>)}</select></Campo>
@@ -387,9 +449,12 @@ function Editor() {
             type="date"
             max={diaLocal()}
             value={diaLocal(o.emissao)}
-            disabled={isOS && o.pago}
-            title={isOS && o.pago ? "Pagamento já registrado. Reabra o pagamento para alterar a data." : undefined}
-            onChange={(e) => e.target.value && up({ emissao: diaParaISO(e.target.value, o.emissao) })}
+            onChange={(e) => {
+              if (!e.target.value) return;
+              const novaISO = diaParaISO(e.target.value, o.emissao);
+              up({ emissao: novaISO });
+              setDataPagamento(e.target.value);
+            }}
           />
         </Campo>
         {isOS && (

@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader, StatusBadge, Tabela, TD, Vazio } from "./kit";
@@ -61,7 +61,7 @@ export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
         )}
       </div>
       {lista.length === 0 ? <Vazio>Nenhum registro.</Vazio> : (
-        <Tabela cab={["Nº", "Emissão", "Cliente", "Placa", "Total", "Situação", "Pago"]}>
+        <Tabela cab={["Nº", "Emissão", "Cliente", "Placa", "Total", "Situação", "Pago", ""]}>
           {lista.map((o) => (
             <tr key={o.id} className="hover:bg-muted/40">
               <td className={TD}><Link to="/os/$id" params={{ id: o.id }} search={search} className="font-mono font-semibold text-primary underline-offset-2 hover:underline">{o.numero}</Link></td>
@@ -98,6 +98,13 @@ export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
                 ) : (
                   "—"
                 )}
+              </td>
+              <td className={`${TD} text-right`}>
+                <Button asChild size="icon" variant="ghost" title="Abrir e imprimir">
+                  <Link to="/os/$id" params={{ id: o.id }} search={search}>
+                    <Printer className="h-4 w-4" />
+                  </Link>
+                </Button>
               </td>
             </tr>
           ))}
