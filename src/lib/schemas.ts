@@ -65,15 +65,12 @@ export const formasPagamento = [
 ] as const;
 export type FormaPagamento = (typeof formasPagamento)[number];
 
-// "A receber" (fiado) existe no PDV e na OS. Fica fora da lista base para não aparecer em compras e financeiro.
 export const formasPagamentoVenda = [...formasPagamento, "A receber"] as const;
 export type FormaPagamentoVenda = (typeof formasPagamentoVenda)[number];
 
-// Na OS temos "A receber" (contas a receber) e "Não cobrado" (garantia, retrabalho ou cortesia)
 export const formasPagamentoOS = [...formasPagamento, "A receber", "Não cobrado"] as const;
 export type FormaPagamentoOS = (typeof formasPagamentoOS)[number];
 
-// ---------- Clientes / veículos ----------
 export const contatoClienteSchema = z.object({
   id: z.string().min(1),
   nome: z.string().trim().min(1, "Informe o nome do contato").max(80),
