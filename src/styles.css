@@ -201,7 +201,12 @@
   }
   .area-impressao {
     position: absolute;
-    inset: 0;
+    top: 0;
+    left: 0;
+    width: 80mm;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
     background: white;
     color: black;
   }

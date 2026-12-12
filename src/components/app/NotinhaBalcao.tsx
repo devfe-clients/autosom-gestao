@@ -10,8 +10,13 @@ export function NotinhaBalcao({ venda }: { venda: Venda | null }) {
   const dataVenda = /^\d{4}-\d{2}-\d{2}$/.test(venda.data) ? `${venda.data}T12:00:00` : venda.data;
   return (
     <div className="area-impressao hidden print:block">
-      <style>{`@page { size: auto; margin: 5mm; }`}</style>
-      <div className="mx-auto w-[74mm] p-1 font-mono text-[11px] leading-snug text-black">
+      <style>{`
+        @page { size: 80mm auto; margin: 0; }
+        @media print {
+          html, body { width: 80mm !important; margin: 0 !important; padding: 0 !important; }
+        }
+      `}</style>
+      <div className="w-[72mm] max-w-full px-2 py-3 font-mono text-[11px] leading-snug text-black">
         <div className="border-b border-dashed border-black pb-2 text-center">
           <p className="text-sm font-bold uppercase">{EMPRESA.nomeFantasia}</p>
           <p>{EMPRESA.razaoSocial}</p>
