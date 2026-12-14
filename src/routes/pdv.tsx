@@ -14,7 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { meta } from "@/lib/meta";
 import { brl, centavos, dataHoraBR, hojeISO } from "@/lib/calc";
 import { diaLocal, diaParaISO } from "@/lib/datas";
-import { formasPagamento, formasPagamentoVenda, type Cliente, type FormaPagamento, type FormaPagamentoVenda, type Lancamento, type Produto, type Venda } from "@/lib/schemas";
+import { formasPagamento, formasPagamentoVenda, type Cliente, type FormaPagamento, type FormaPagamentoVenda, type Lancamento, type PagamentoMultiplo, type Produto, type Venda } from "@/lib/schemas";
 
 function normalizarTexto(s: string) {
   return s
@@ -31,6 +31,57 @@ function bateBusca(alvo: string, busca: string) {
   const tAlvo = normalizarTexto(alvo);
   const palavras = tBusca.split(" ").filter(Boolean);
   return palavras.every((p) => tAlvo.includes(p));
+}
+
+function InputQuantidadePDV({
+  valor,
+  max,
+  onChange,
+}: {
+  valor: number;
+  max: number;
+  onChange: (v: number) => void;
+}) {
+  const [texto, setTexto] = useState(String(valor));
+
+  useEffect(() => {
+    const num = Number(texto.replace(",", "."));
+    if (num !== valor && !isNaN(valor)) {
+      setTexto(String(valor));
+    }
+  }, [valor]);
+
+  return (
+    <Input
+      type="text"
+      inputMode="decimal"
+      className="h-7 w-16 px-1 text-center text-xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+      value={texto}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => {
+        const v = e.target.value;
+        if (!/^\d*[.,]?\d*$/.test(v)) return;
+        setTexto(v);
+        const parsed = Number(v.replace(",", "."));
+        if (!isNaN(parsed) && parsed > 0) {
+          if (parsed > max) {
+            toast.error(`Estoque máximo disponível: ${max}`);
+            return;
+          }
+          onChange(parsed);
+        }
+      }}
+      onBlur={() => {
+        const parsed = Number(texto.replace(",", "."));
+        const final = isNaN(parsed) || parsed <= 0 ? 1 : Math.min(parsed, max);
+        setTexto(String(final));
+        onChange(final);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+    />
+  );
 }
 
 export const Route = createFileRoute("/pdv")({
@@ -137,16 +188,21 @@ function PDV() {
       const agora = diaParaISO(dataVenda);
 
       let formaDescricao: string = forma;
-      let pagamentosMultiplos: { forma: FormaPagamento; valor: number; valorRecebido?: number }[] | undefined = undefined;
+      let pagamentosMultiplos: PagamentoMultiplo[] | undefined = undefined;
       let trocoFinal = troco;
       let recFinal = rec;
 
       if (dividir) {
-        pagamentosMultiplos = partes.map((p) => ({
-          forma: p.forma,
-          valor: centavos(p.valor),
-          valorRecebido: p.forma === "Dinheiro" && p.recebido ? Number(p.recebido) : undefined,
-        }));
+        pagamentosMultiplos = partes.map((p) => {
+          const item: PagamentoMultiplo = {
+            forma: p.forma,
+            valor: centavos(p.valor),
+          };
+          if (p.forma === "Dinheiro" && p.recebido && Number(p.recebido) > 0) {
+            item.valorRecebido = Number(p.recebido);
+          }
+          return item;
+        });
         formaDescricao = partes.map((p) => `${p.forma} ${brl(p.valor)}`).join(" + ");
         const parteDinheiro = partes.find((p) => p.forma === "Dinheiro");
         trocoFinal = parteDinheiro && parteDinheiro.recebido ? Math.max(0, centavos(Number(parteDinheiro.recebido) - parteDinheiro.valor)) : 0;
@@ -317,20 +373,10 @@ function PDV() {
                   <td className={TD}>
                     <div className="flex items-center gap-1">
                       <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setItens(itens.map((x, j) => j === idx ? { ...x, quantidade: Math.max(0.01, Number((x.quantidade - 1).toFixed(2))) } : x))}><Minus className="h-3 w-3" /></Button>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        className="h-7 w-16 px-1 text-center text-xs"
-                        value={i.quantidade}
-                        onChange={(e) => {
-                          const val = Number(e.target.value);
-                          if (val > i.max) {
-                            toast.error(`Estoque máximo disponível: ${i.max}`);
-                            return;
-                          }
-                          setItens(itens.map((x, j) => (j === idx ? { ...x, quantidade: val } : x)));
-                        }}
+                      <InputQuantidadePDV
+                        valor={i.quantidade}
+                        max={i.max}
+                        onChange={(novaQtd) => setItens(itens.map((x, j) => (j === idx ? { ...x, quantidade: novaQtd } : x)))}
                       />
                       <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => (Number((i.quantidade + 1).toFixed(2)) <= i.max ? setItens(itens.map((x, j) => j === idx ? { ...x, quantidade: Number((x.quantidade + 1).toFixed(2)) } : x)) : toast.error("Sem estoque suficiente"))}><Plus className="h-3 w-3" /></Button>
                     </div>
