@@ -301,35 +301,59 @@ function PDV() {
     if (dia > diaLocal()) return void toast.error("A data da venda não pode ser no futuro.");
     if (f === "A receber" && !v.clienteId) return void toast.error("Venda a receber exige cliente cadastrado, e esta venda não tem cliente vinculado.");
     if (f === "A receber" && !venc) return void toast.error("Informe o vencimento.");
-    const vinculado = lancamentos.find((l) => l.origem === "pdv" && l.referenciaId === v.id);
-    const temRecebimentos = !!vinculado && v.formaPagamento === "A receber" && ((vinculado.pagamentos?.length ?? 0) > 0 || (vinculado.valorPago ?? 0) > 0);
+    const vinculados = lancamentos.filter((l) => l.origem === "pdv" && l.referenciaId === v.id);
+    const temRecebimentos = vinculados.some((l) => v.formaPagamento === "A receber" && ((l.pagamentos?.length ?? 0) > 0 || (l.valorPago ?? 0) > 0));
     if (temRecebimentos && f !== v.formaPagamento) {
       return void toast.error("Esta venda já tem recebimentos registrados no Financeiro. Estorne-os lá antes de trocar a forma de pagamento.");
     }
     const dataISO = diaParaISO(dia, v.data);
     const valorRecebido = f === "Dinheiro" ? (v.formaPagamento === "Dinheiro" ? v.valorRecebido : v.total) : f === "A receber" ? 0 : v.total;
     const nova: Venda = { ...v, formaPagamento: f, data: dataISO, valorRecebido, troco: f === "Dinheiro" ? Math.max(0, centavos(valorRecebido - v.total)) : 0 };
-    const base = vinculado ?? {
-      id: novoId(),
-      tipo: "receber" as const,
-      descricao: `Venda balcão ${v.numero}${v.clienteNome ? ` · ${v.clienteNome}` : ""}`,
-      categoria: "Vendas balcão",
-      origem: "pdv" as const,
-      referenciaId: v.id,
-      clienteId: v.clienteId,
-    };
-    const lanc = temRecebimentos
-      ? { ...base, vencimento: venc }
-      : f === "A receber"
-        ? { ...base, valor: v.total, vencimento: venc, pagoEm: "", valorPago: 0, pagamentos: [], dataUltimoPagamento: "", baixadoPor: "", formaPagamento: "PIX" as const }
-        : { ...base, valor: v.total, vencimento: dia, pagoEm: dataISO, valorPago: v.total, pagamentos: [], dataUltimoPagamento: "", baixadoPor: vinculado?.baixadoPor || autor.nome, formaPagamento: f };
+
+    const escritasLancamentos = vinculados.length > 0
+      ? vinculados.map((l, idx) => {
+          const formaAlvo = vinculados.length === 1 ? f : l.formaPagamento;
+          const reg = f === "A receber"
+            ? { ...l, vencimento: venc, pagoEm: "", valorPago: 0, pagamentos: [] }
+            : { ...l, vencimento: dia, pagoEm: dataISO, formaPagamento: formaAlvo };
+          return {
+            colecao: "lancamentos" as const,
+            acao: "alterar" as const,
+            detalhe: `Lançamento ${idx + 1}/${vinculados.length} da venda ${v.numero} sincronizado com data ${dia}`,
+            registro: reg,
+          };
+        })
+      : [
+          {
+            colecao: "lancamentos" as const,
+            acao: "criar" as const,
+            detalhe: `Lançamento da venda ${v.numero} sincronizado`,
+            registro: {
+              id: novoId(),
+              tipo: "receber" as const,
+              descricao: `Venda balcão ${v.numero}${v.clienteNome ? ` · ${v.clienteNome}` : ""}`,
+              categoria: "Vendas balcão",
+              origem: "pdv" as const,
+              referenciaId: v.id,
+              clienteId: v.clienteId,
+              valor: v.total,
+              vencimento: f === "A receber" ? venc : dia,
+              pagoEm: f === "A receber" ? "" : dataISO,
+              valorPago: f === "A receber" ? 0 : v.total,
+              pagamentos: [],
+              formaPagamento: f === "A receber" ? "PIX" : f,
+              baixadoPor: autor.nome,
+            },
+          },
+        ];
+
     setSalvando(true);
     try {
       await gravar({
         autor,
         escritas: [
           { colecao: "vendas", acao: "alterar", detalhe: `Venda ${v.numero} editada · ${v.formaPagamento} → ${f} · ${dataHoraBR(v.data)} → ${dataHoraBR(dataISO)}`, registro: nova },
-          { colecao: "lancamentos", acao: vinculado ? "alterar" : "criar", detalhe: `Lançamento da venda ${v.numero} sincronizado`, registro: lanc },
+          ...escritasLancamentos,
         ],
       });
       toast.success(`Venda ${v.numero} atualizada`);

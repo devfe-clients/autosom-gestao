@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -8,6 +9,7 @@ import {
   FileSpreadsheet,
   Package,
   Plus,
+  Printer,
   ShoppingCart,
   TrendingDown,
   TrendingUp,
@@ -15,6 +17,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { PageHeader, Stat, StatusBadge, Tabela, TD } from "@/components/app/kit";
 import { useColecao } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
@@ -75,10 +78,12 @@ function Painel() {
     .filter((l) => l.tipo === "pagar")
     .reduce((s, l) => s + restante(l), 0);
 
-  // Resumo de hoje (dia no fuso local)
+  // Resumo do dia (fuso local com seletor de data retroativa)
   const hoje = hojeLocal();
-  const resumoHoje = resumoVendas(lancamentos, ordens, vendas, hoje, hoje);
-  const semPagarHoje = atendimentosDoPeriodo(ordens, vendas, lancamentos, hoje, hoje).filter(
+  const [dataCaixa, setDataCaixa] = useState(hoje);
+  const ehHoje = dataCaixa === hoje;
+  const resumoHoje = resumoVendas(lancamentos, ordens, vendas, dataCaixa, dataCaixa);
+  const semPagarHoje = atendimentosDoPeriodo(ordens, vendas, lancamentos, dataCaixa, dataCaixa).filter(
     (a) => a.situacao === "A receber",
   );
   const totalSemPagarHoje = centavos(semPagarHoje.reduce((s, a) => s + a.total, 0));
@@ -167,35 +172,56 @@ function Painel() {
         />
       </div>
 
-      {/* Hoje na empresa (Dona / Gestão) */}
+      {/* Hoje na empresa / Fechamento de Caixa do dia (Dona / Gestão) */}
       {verFinanceiro && (
         <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Wallet className="h-5 w-5 text-primary" />
-              <h2 className="text-base font-bold tracking-wide">Hoje na Empresa</h2>
+              <h2 className="text-base font-bold tracking-wide">
+                {ehHoje ? "Hoje na Empresa" : `Caixa do dia ${dataBR(dataCaixa)}`}
+              </h2>
             </div>
-            <Button asChild variant="ghost" size="sm" className="text-xs">
-              <Link to="/financeiro">
-                Ver atendimentos do dia
-                <ArrowRight className="ml-1 h-3.5 w-3.5" />
-              </Link>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                type="date"
+                max={hoje}
+                value={dataCaixa}
+                onChange={(e) => setDataCaixa(e.target.value || hoje)}
+                className="h-8 w-36 text-xs"
+                title="Escolha o dia para ver ou fechar o caixa"
+              />
+              {!ehHoje && (
+                <Button size="sm" variant="secondary" className="h-8 text-xs" onClick={() => setDataCaixa(hoje)}>
+                  Voltar para Hoje
+                </Button>
+              )}
+              <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5" onClick={() => window.print()} title="Imprimir fechamento deste dia">
+                <Printer className="h-3.5 w-3.5" />
+                Imprimir fechamento
+              </Button>
+              <Button asChild variant="ghost" size="sm" className="h-8 text-xs">
+                <Link to="/financeiro">
+                  Ver no Financeiro
+                  <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                </Link>
+              </Button>
+            </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <Stat rotulo="Bruto (entrou)" valor={brl(resumoHoje.bruto)} detalhe={`${resumoHoje.qtd} OS/vendas pagas`} />
             <Stat rotulo="Peças" valor={brl(resumoHoje.pecas)} detalhe={`Custo: ${brl(resumoHoje.custo)}`} />
             <Stat rotulo="Serviços" valor={brl(resumoHoje.servicos)} />
             <Stat rotulo="Líquido (lucro)" valor={brl(resumoHoje.liquido)} detalhe="Bruto − custo das peças" tom="ok" />
-            <Stat rotulo="Sem pagar" valor={brl(totalSemPagarHoje)} detalhe={`${semPagarHoje.length} em aberto hoje`} tom="alerta" />
+            <Stat rotulo="Sem pagar" valor={brl(totalSemPagarHoje)} detalhe={`${semPagarHoje.length} em aberto`} tom="alerta" />
           </div>
           {Object.keys(resumoHoje.formas).length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2 text-sm">
               {Object.entries(resumoHoje.formas)
                 .sort((a, b) => b[1] - a[1])
                 .map(([f, v]) => (
-                  <span key={f} className="rounded-md border px-2 py-1">
-                    <strong>{f}</strong> {brl(v)}
+                  <span key={f} className="rounded-md border bg-muted/30 px-2 py-1">
+                    <strong>{f}:</strong> {brl(v)}
                   </span>
                 ))}
             </div>

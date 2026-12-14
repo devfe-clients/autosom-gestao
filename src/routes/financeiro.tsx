@@ -431,6 +431,9 @@ function Contas({ conta }: { conta: Conta }) {
             <Button size="sm" variant="secondary" onClick={() => periodoRapido("semana")}>7 dias</Button>
             <Button size="sm" variant="secondary" onClick={() => periodoRapido("mes")}>Este mês</Button>
             <Button size="sm" variant="secondary" onClick={() => periodoRapido("ano")}>Este ano</Button>
+            <Button size="sm" variant="outline" className="ml-auto" onClick={() => window.print()} title="Imprimir resumo e fechamento deste período">
+              Imprimir fechamento
+            </Button>
           </div>
           <p className="text-xs text-muted-foreground">
             {periodoResumo.de === periodoResumo.ate
