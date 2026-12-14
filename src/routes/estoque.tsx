@@ -103,10 +103,27 @@ function Estoque() {
   const fornecedoresOrdenados = [...fornecedores].sort((a, b) => a.nome.localeCompare(b.nome));
   const [ajuste, setAjuste] = useState<{ p: Produto; delta: string; obs: string } | null>(null);
   const verCusto = pode("ver-custo");
+  function normalizarTexto(s: string) {
+    return s
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function bateBusca(alvo: string, termoBusca: string) {
+    const tBusca = normalizarTexto(termoBusca);
+    if (!tBusca) return true;
+    const tAlvo = normalizarTexto(alvo);
+    const palavras = tBusca.split(" ").filter(Boolean);
+    return palavras.every((p) => tAlvo.includes(p));
+  }
+
   const categorias = [...new Set<string>([...categoriasProduto, ...dados.map((p) => p.categoria).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
   const lista = dados
     .filter((p) => !categoria || p.categoria === categoria)
-    .filter((p) => `${p.nome} ${p.codigoBarras} ${p.marca ?? ""} ${p.localizacao ?? ""}`.toLowerCase().includes(busca.toLowerCase()))
+    .filter((p) => bateBusca(`${p.nome} ${p.codigoBarras} ${p.marca ?? ""} ${p.localizacao ?? ""}`, busca))
     .sort((a, b) => a.nome.localeCompare(b.nome));
   const totais = lista.reduce(
     (t, p) => ({ un: t.un + p.quantidade, custo: t.custo + p.quantidade * p.custo, venda: t.venda + p.quantidade * p.precoVenda }),

@@ -294,6 +294,14 @@ export const itemVendaSchema = z.object({
   custoUnitario: z.number().min(0).default(0),
   garantia: z.string().max(60).default("Sem garantia"),
 });
+
+export const pagamentoMultiploSchema = z.object({
+  forma: z.enum(formasPagamento),
+  valor: z.number().min(0),
+  valorRecebido: z.number().min(0).optional(),
+});
+export type PagamentoMultiplo = z.infer<typeof pagamentoMultiploSchema>;
+
 export const vendaSchema = z
   .object({
     ...base,
@@ -302,13 +310,15 @@ export const vendaSchema = z
     subtotal: z.number().min(0),
     desconto: z.number().min(0),
     total: z.number().min(0),
-    formaPagamento: z.enum(formasPagamentoVenda),
+    formaPagamento: z.string().min(1),
+    pagamentosMultiplos: z.array(pagamentoMultiploSchema).optional(),
     valorRecebido: z.number().min(0),
     troco: z.number().min(0),
     clienteId: z.string().default(""),
     clienteNome: z.string().max(120).default(""),
     data: z.string(),
   })
+
   .refine((v) => v.desconto <= v.subtotal, {
     message: "Desconto maior que o subtotal",
     path: ["desconto"],

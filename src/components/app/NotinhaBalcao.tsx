@@ -51,8 +51,26 @@ export function NotinhaBalcao({ venda }: { venda: Venda | null }) {
           <div className="flex justify-between"><span>Subtotal</span><span>{brl(venda.subtotal)}</span></div>
           {venda.desconto > 0 && <div className="flex justify-between"><span>Desconto</span><span>- {brl(venda.desconto)}</span></div>}
           <div className="flex justify-between text-sm font-bold"><span>TOTAL</span><span>{brl(venda.total)}</span></div>
-          <div className="flex justify-between"><span>Pagamento</span><span>{venda.formaPagamento}</span></div>
-          {dinheiro && (
+          {venda.pagamentosMultiplos && venda.pagamentosMultiplos.length > 0 ? (
+            <div className="border-t border-dashed border-black/30 pt-1 mt-1 space-y-0.5">
+              <p className="font-semibold text-[10px]">Formas de pagamento:</p>
+              {venda.pagamentosMultiplos.map((p, idx) => (
+                <div key={idx} className="flex justify-between pl-1">
+                  <span>• {p.forma}</span>
+                  <span>{brl(p.valor)}</span>
+                </div>
+              ))}
+              {venda.troco > 0 && (
+                <div className="flex justify-between font-semibold">
+                  <span>Troco</span>
+                  <span>{brl(venda.troco)}</span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex justify-between"><span>Pagamento</span><span>{venda.formaPagamento}</span></div>
+          )}
+          {!venda.pagamentosMultiplos?.length && dinheiro && (
             <>
               <div className="flex justify-between"><span>Recebido</span><span>{brl(venda.valorRecebido)}</span></div>
               <div className="flex justify-between"><span>Troco</span><span>{brl(venda.troco)}</span></div>
