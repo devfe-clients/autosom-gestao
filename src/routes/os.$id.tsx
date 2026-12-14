@@ -33,6 +33,7 @@ import {
   type Lancamento,
   type OrdemServico,
   type Produto,
+  type Usuario,
   type Veiculo,
 } from "@/lib/schemas";
 
@@ -64,6 +65,7 @@ function Editor() {
   const { dados: clientes } = useColecao<Cliente>("clientes");
   const { dados: veiculos } = useColecao<Veiculo>("veiculos");
   const { dados: produtos } = useColecao<Produto>("produtos");
+  const { dados: usuarios } = useColecao<Usuario>("usuarios");
   const { dados: lancamentos } = useColecao<Lancamento>("lancamentos", usuario?.perfil === "proprietaria");
   const novo = id === "nova-os" || id === "novo-orcamento";
   const [o, setO] = useState<O | null>(() => (novo ? novaOrdem(id) : null));
@@ -355,7 +357,7 @@ function Editor() {
   function addProduto() {
     const p = produtos.find((x) => x.id === prodSel);
     if (!p || !o) return;
-    up({ itens: [...o.itens, { id: novoId(), tipo: "produto", produtoId: p.id, descricao: p.nome, quantidade: 1, valorUnitario: p.precoVenda, custoUnitario: p.custo, desconto: 0, baixado: false, garantia: "Sem garantia" }] });
+    up({ itens: [...o.itens, { id: novoId(), tipo: "produto", produtoId: p.id, descricao: p.nome, quantidade: 1, valorUnitario: p.precoVenda, custoUnitario: p.custo, desconto: 0, baixado: false, garantia: "Sem garantia", tecnico: o.tecnico || "" }] });
     setProdSel("");
   }
   const ck = o.checklistEntrada ?? checkVazio();
@@ -555,10 +557,25 @@ function Editor() {
       <div className={`${painel("itens")} space-y-5`}>
       <section className="rounded-lg border bg-card p-4">
         <h2 className="mb-3 font-display text-lg font-bold">Serviços e peças</h2>
+        <datalist id="lista-tecnicos-os">
+          {Array.from(new Set([...usuarios.map((u) => u.nome), ...ordens.map((ord) => ord.tecnico), o.tecnico].filter(Boolean))).map((t) => (
+            <option key={t} value={t} />
+          ))}
+        </datalist>
+        <div className="mb-1 hidden grid-cols-[1fr_130px_60px_110px_110px_90px_36px] gap-2 text-xs font-semibold text-muted-foreground sm:grid">
+          <span>Item / Serviço</span>
+          <span>Responsável</span>
+          <span>Qtd</span>
+          <span>Valor unit.</span>
+          <span>Garantia</span>
+          <span className="text-right">Total</span>
+          <span></span>
+        </div>
         <div className="space-y-2">
           {o.itens.map((i, idx) => (
-            <div key={i.id} className="grid grid-cols-[1fr_70px_130px_130px_100px_40px] items-center gap-2 text-sm">
-              <Input value={i.descricao} disabled={i.tipo === "produto"} onChange={(e) => upItem(idx, { descricao: e.target.value })} />
+            <div key={i.id} className="grid grid-cols-[1fr_130px_60px_110px_110px_90px_36px] items-center gap-2 text-sm">
+              <Input placeholder="Descrição" value={i.descricao} disabled={i.tipo === "produto"} onChange={(e) => upItem(idx, { descricao: e.target.value })} />
+              <Input list="lista-tecnicos-os" placeholder={o.tecnico ? `Resp. (${o.tecnico})` : "Responsável"} value={i.tecnico ?? ""} onChange={(e) => upItem(idx, { tecnico: e.target.value })} />
               <Input type="number" step="0.01" min="0" value={i.quantidade} disabled={i.baixado} onChange={(e) => upItem(idx, { quantidade: Number(e.target.value) })} />
               <CampoMoeda valor={i.valorUnitario} onValor={(v) => upItem(idx, { valorUnitario: v })} />
               <select className={SEL} value={i.garantia || "Sem garantia"} onChange={(e) => upItem(idx, { garantia: e.target.value })}>
@@ -570,7 +587,7 @@ function Editor() {
           ))}
         </div>
         <div className="nao-imprimir mt-3 flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" onClick={() => up({ itens: [...o.itens, { id: novoId(), tipo: "servico", produtoId: "", descricao: "Mão de obra", quantidade: 1, valorUnitario: 0, custoUnitario: 0, desconto: 0, baixado: false, garantia: "Sem garantia" }] })}><Plus className="mr-1 h-4 w-4" />Serviço</Button>
+          <Button size="sm" variant="secondary" onClick={() => up({ itens: [...o.itens, { id: novoId(), tipo: "servico", produtoId: "", descricao: "Mão de obra", quantidade: 1, valorUnitario: 0, custoUnitario: 0, desconto: 0, baixado: false, garantia: "Sem garantia", tecnico: o.tecnico || "" }] })}><Plus className="mr-1 h-4 w-4" />Serviço</Button>
           <select className={`${SEL} w-64`} value={prodSel} onChange={(e) => setProdSel(e.target.value)}><option value="">Peça do estoque…</option>{produtos.map((p) => <option key={p.id} value={p.id}>{p.nome} ({p.quantidade})</option>)}</select>
           <Button size="sm" variant="secondary" disabled={!prodSel} onClick={addProduto}>Adicionar peça</Button>
         </div>

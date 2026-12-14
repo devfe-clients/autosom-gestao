@@ -215,7 +215,10 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
                   <tr key={i.id} className="break-inside-avoid border-b border-neutral-200">
                     <td className="py-1 pr-2">
                       {i.descricao}
-                      <span className="ml-1 text-[10px] text-neutral-500">({i.tipo === "produto" ? "peça" : "serviço"})</span>
+                      <span className="ml-1 text-[10px] text-neutral-500">
+                        ({i.tipo === "produto" ? "peça" : "serviço"}
+                        {i.tecnico ? ` · ${i.tecnico}` : ""})
+                      </span>
                     </td>
                     <td className="py-1 pr-2 text-left">{i.garantia || "—"}</td>
                     <td className="py-1 text-right">{i.quantidade}</td>

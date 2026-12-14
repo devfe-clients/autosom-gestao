@@ -49,7 +49,7 @@ export function itensComerciais(ordens: OrdemServico[], vendas: Venda[]): ItemRe
       custo: centavos(i.custoUnitario * i.quantidade),
       clienteId: o.clienteId,
       clienteNome: "",
-      tecnico: o.tecnico,
+      tecnico: (i.tecnico && i.tecnico.trim()) || o.tecnico,
     }));
   });
   const pdv = vendas.flatMap((v) => {

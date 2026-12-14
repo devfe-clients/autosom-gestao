@@ -130,9 +130,9 @@ function RelatorioConta({ conta }: { conta: Conta }) {
       dentro(o.emissao) &&
       (situacao === "todas" || o.status === situacao) &&
       (clienteId === "todos" || o.clienteId === clienteId) &&
-      (tecnico === "todos" || o.tecnico === tecnico) &&
+      (tecnico === "todos" || o.tecnico === tecnico || o.itens.some((i) => i.tecnico === tecnico)) &&
       (aba !== "os" ||
-        match(`${o.numero} ${nome(o.clienteId)} ${o.tecnico} ${o.servicoSolicitado}`)),
+        match(`${o.numero} ${nome(o.clienteId)} ${o.tecnico} ${o.itens.map((i) => i.tecnico).join(" ")} ${o.servicoSolicitado}`)),
   );
   const vs = vendas.filter(
     (v) =>
@@ -143,11 +143,12 @@ function RelatorioConta({ conta }: { conta: Conta }) {
   );
   const itens = itensComerciais(origem === "pdv" ? [] : os, origem === "os" ? [] : vs).filter(
     (i) =>
+      (tecnico === "todos" || i.tecnico === tecnico) &&
       (produtoId === "todos" || i.produtoId === produtoId) &&
       (tipo === "todos" || i.tipo === tipo) &&
       (categoria === "todas" ||
         produtos.find((p) => p.id === i.produtoId)?.categoria === categoria) &&
-      match(`${i.descricao} ${i.documento} ${i.clienteNome} ${nome(i.clienteId)}`),
+      match(`${i.descricao} ${i.documento} ${i.clienteNome} ${nome(i.clienteId)} ${i.tecnico}`),
   );
   const estoque = produtos.filter(
     (p) =>
@@ -642,6 +643,7 @@ function RelatorioConta({ conta }: { conta: Conta }) {
                 ...new Set(
                   [
                     ...ordens.map((o) => o.tecnico),
+                    ...ordens.flatMap((o) => o.itens.map((i) => i.tecnico ?? "")),
                     ...vendas.map((v) => v.criadoPorNome ?? ""),
                   ].filter(Boolean),
                 ),
