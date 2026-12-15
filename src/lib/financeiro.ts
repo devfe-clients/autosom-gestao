@@ -24,12 +24,15 @@ export function pagamentosDe(l: Lancamento): Pagamento[] {
   const registrado = centavos(historico.reduce((s, p) => s + p.valor, 0));
   const legado = centavos(pago(l) - registrado);
   return [
-    ...(legado > 0 && (l.pagoEm || l.dataUltimoPagamento)
+    ...(legado > 0 && (l.pagoEm || l.dataUltimoPagamento || l.vencimento)
       ? [
           {
             id: `legado-${l.id}`,
             valor: legado,
-            data: l.pagoEm || l.dataUltimoPagamento || "",
+            data:
+              l.origem === "pdv"
+                ? l.vencimento || l.pagoEm || ""
+                : l.pagoEm || l.dataUltimoPagamento || l.vencimento || "",
             formaPagamento: l.formaPagamento,
             usuarioNome: l.baixadoPor,
           },
@@ -176,9 +179,19 @@ export function atendimentosDoPeriodo(
             : "Pago",
       };
     });
+  const dataLancamentoPorVenda = new Map<string, string>();
+  for (const l of lancamentos) {
+    if (l.origem === "pdv" && l.referenciaId && l.vencimento) {
+      dataLancamentoPorVenda.set(l.referenciaId, l.vencimento);
+    }
+  }
   const deBalcao = vendas
-    .filter((v) => dentroPeriodo(v.data, de, ate))
+    .filter((v) => {
+      const dataEfetiva = dataLancamentoPorVenda.get(v.id) || v.data;
+      return dentroPeriodo(dataEfetiva, de, ate);
+    })
     .map((v): Atendimento => {
+      const dataEfetiva = dataLancamentoPorVenda.get(v.id) || v.data;
       const emAberto = lancamentos.some(
         (l) => l.origem === "pdv" && l.referenciaId === v.id && restante(l) > 0,
       );
@@ -186,7 +199,7 @@ export function atendimentosDoPeriodo(
         id: v.id,
         origem: "pdv",
         numero: v.numero,
-        data: v.data,
+        data: dataEfetiva,
         clienteId: v.clienteId,
         clienteNome: v.clienteNome,
         veiculoId: "",

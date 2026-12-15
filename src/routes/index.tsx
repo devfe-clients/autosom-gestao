@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FechamentoCaixaImpressao } from "@/components/app/FechamentoCaixaImpressao";
 import { PageHeader, Stat, StatusBadge, Tabela, TD } from "@/components/app/kit";
 import { useColecao } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
@@ -83,7 +84,8 @@ function Painel() {
   const [dataCaixa, setDataCaixa] = useState(hoje);
   const ehHoje = dataCaixa === hoje;
   const resumoHoje = resumoVendas(lancamentos, ordens, vendas, dataCaixa, dataCaixa);
-  const semPagarHoje = atendimentosDoPeriodo(ordens, vendas, lancamentos, dataCaixa, dataCaixa).filter(
+  const atendimentosHoje = atendimentosDoPeriodo(ordens, vendas, lancamentos, dataCaixa, dataCaixa);
+  const semPagarHoje = atendimentosHoje.filter(
     (a) => a.situacao === "A receber",
   );
   const totalSemPagarHoje = centavos(semPagarHoje.reduce((s, a) => s + a.total, 0));
@@ -174,6 +176,15 @@ function Painel() {
 
       {/* Hoje na empresa / Fechamento de Caixa do dia (Dona / Gestão) */}
       {verFinanceiro && (
+        <>
+          <FechamentoCaixaImpressao
+            periodo={{ de: dataCaixa, ate: dataCaixa }}
+            resumo={resumoHoje}
+            atendimentos={atendimentosHoje}
+            semPagar={semPagarHoje}
+            clientes={clientes}
+            veiculos={veiculos}
+          />
         <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -227,6 +238,7 @@ function Painel() {
             </div>
           )}
         </div>
+        </>
       )}
 
       {/* 3. Indicadores Financeiros do Mês (Dona / Gestão) */}

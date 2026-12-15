@@ -1,7 +1,15 @@
 export const brl = (v: number) =>
   (Number.isFinite(v) ? v : 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-export const dataBR = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("pt-BR") : "—");
+export const dataBR = (iso?: string) => {
+  if (!iso) return "—";
+  const limpo = iso.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(limpo)) {
+    const [ano, mes, dia] = limpo.split("-");
+    return `${dia}/${mes}/${ano}`;
+  }
+  return new Date(limpo).toLocaleDateString("pt-BR");
+};
 export const dataHoraBR = (iso?: string) =>
   iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "medium" }) : "—";
 

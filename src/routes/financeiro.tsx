@@ -35,6 +35,8 @@ import {
   erroMsg,
 } from "@/components/app/kit";
 import { ContaTabs } from "@/components/app/ContaTabs";
+import { FechamentoCaixaImpressao } from "@/components/app/FechamentoCaixaImpressao";
+import { diaParaISO } from "@/lib/datas";
 import { gravar, novoId, useColecao, type ColecaoNome } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
 import { meta } from "@/lib/meta";
@@ -245,6 +247,38 @@ function Contas({ conta }: { conta: Conta }) {
       const valor = Number(form.valor);
       if (editando && valor < pago(editando))
         throw new Error("O valor não pode ser menor que o já pago.");
+
+      const escritasExtras: any[] = [];
+      let novoPagoEm = editando?.pagoEm ?? "";
+
+      if (editando && form.vencimento !== editando.vencimento) {
+        if (editando.pagoEm) {
+          novoPagoEm = diaParaISO(form.vencimento, editando.pagoEm);
+        }
+        if (editando.origem === "pdv" && editando.referenciaId) {
+          const v = vendas.find((x) => x.id === editando.referenciaId);
+          if (v) {
+            escritasExtras.push({
+              colecao: "vendas",
+              acao: "alterar",
+              detalhe: `Venda ${v.numero} sincronizada com data ${form.vencimento}`,
+              registro: { ...v, data: diaParaISO(form.vencimento, v.data) },
+            });
+          }
+        }
+        if (editando.origem === "os" && editando.referenciaId) {
+          const o = ordens.find((x) => x.id === editando.referenciaId);
+          if (o) {
+            escritasExtras.push({
+              colecao: "ordens",
+              acao: "alterar",
+              detalhe: `OS ${o.numero} sincronizada com data ${form.vencimento}`,
+              registro: { ...o, emissao: diaParaISO(form.vencimento, o.emissao) },
+            });
+          }
+        }
+      }
+
       await gravar({
         autor,
         escritas: [
@@ -254,11 +288,13 @@ function Contas({ conta }: { conta: Conta }) {
               ...editando,
               ...form,
               valor,
+              pagoEm: novoPagoEm,
               id: editando?.id ?? novoId(),
               origem: editando?.origem ?? (form.referenciaId ? "os" : "manual"),
               origemLancamento: conta,
             },
           },
+          ...escritasExtras,
         ],
       });
       setForm(null);
@@ -418,6 +454,15 @@ function Contas({ conta }: { conta: Conta }) {
         />
       </div>
       {conta === "empresa" && (
+        <>
+          <FechamentoCaixaImpressao
+            periodo={periodoResumo}
+            resumo={resumo}
+            atendimentos={atendimentos}
+            semPagar={semPagar}
+            clientes={clientes}
+            veiculos={veiculos}
+          />
         <section className="space-y-3 rounded-lg border bg-card p-4">
           <div className="flex flex-wrap items-end gap-3">
             <h2 className="font-display text-lg font-bold">Resumo de vendas</h2>
@@ -506,6 +551,7 @@ function Contas({ conta }: { conta: Conta }) {
             )}
           </div>
         </section>
+        </>
       )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <Campo rotulo="Buscar">
