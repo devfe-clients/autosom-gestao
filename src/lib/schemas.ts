@@ -142,7 +142,7 @@ export const produtoSchema = z.object({
   precoVenda: z.coerce.number().min(0, "Preço inválido").max(1_000_000),
   quantidade: z.coerce.number().min(0, "Estoque não pode ficar negativo"),
   estoqueMinimo: z.coerce.number().min(0).default(1),
-  localizacao: opc(z.string().trim().max(40)),
+  localizacao: opc(z.string().trim().max(100, "Localização pode ter no máximo 100 caracteres")),
   ativo: z.boolean().default(true),
   ultimoMovimentoId: z.string().optional(),
 });
@@ -292,6 +292,7 @@ export const itemVendaSchema = z.object({
   quantidade: z.number().positive(),
   valorUnitario: z.number().min(0),
   custoUnitario: z.number().min(0).default(0),
+  desconto: z.number().min(0).default(0),
   garantia: z.string().max(60).default("Sem garantia"),
 });
 

@@ -89,7 +89,7 @@ export const Route = createFileRoute("/pdv")({
   component: PDV,
 });
 
-type Item = { produtoId: string; descricao: string; codigoBarras: string; quantidade: number; valorUnitario: number; custoUnitario: number; garantia: string; max: number };
+type Item = { produtoId: string; descricao: string; codigoBarras: string; quantidade: number; valorUnitario: number; custoUnitario: number; desconto?: number; garantia: string; max: number };
 type Edicao = { venda: Venda; forma: FormaPagamentoVenda; dia: string; venc: string };
 
 const GARANTIAS_PDV = ["Sem garantia", "3 meses", "6 meses", "1 ano", "3 anos", "5 anos", "Permanente"];
@@ -136,7 +136,7 @@ function PDV() {
       const qtd = (ex?.quantidade ?? 0) + 1;
       if (qtd > p.quantidade) { toast.error(`Sem estoque de ${p.nome} (disponível ${p.quantidade}).`); return lista; }
       if (ex) return lista.map((i) => (i === ex ? { ...i, quantidade: qtd } : i));
-      return [...lista, { produtoId: p.id, descricao: p.nome, codigoBarras: p.codigoBarras, quantidade: 1, valorUnitario: p.precoVenda, custoUnitario: p.custo, garantia: "Sem garantia", max: p.quantidade }];
+      return [...lista, { produtoId: p.id, descricao: p.nome, codigoBarras: p.codigoBarras, quantidade: 1, valorUnitario: p.precoVenda, custoUnitario: p.custo, desconto: 0, garantia: "Sem garantia", max: p.quantidade }];
     });
   }, []);
   const onCodigo = useCallback((c: string) => {
@@ -145,7 +145,8 @@ function PDV() {
   }, [produtos, adicionar]);
 
   const subtotal = centavos(itens.reduce((s, i) => s + i.quantidade * i.valorUnitario, 0));
-  const desc = Math.min(subtotal, Math.max(0, desconto || 0));
+  const descItens = centavos(itens.reduce((s, i) => s + (i.desconto || 0), 0));
+  const desc = Math.min(subtotal, Math.max(0, centavos(descItens + (desconto || 0))));
   const total = centavos(subtotal - desc);
   const aReceber = forma === "A receber";
   const rec = aReceber ? 0 : forma === "Dinheiro" ? Number(recebido) || 0 : total;
@@ -212,7 +213,7 @@ function PDV() {
       const venda: Venda = {
         id,
         numero,
-        itens: itens.map(({ max: _m, ...i }) => i),
+        itens: itens.map(({ max: _m, ...i }) => ({ ...i, desconto: i.desconto ?? 0 })),
         subtotal,
         desconto: desc,
         total,
@@ -385,7 +386,7 @@ function PDV() {
             )}
           </div>
           {itens.length === 0 ? <Vazio>Bipe um produto para começar a venda.</Vazio> : (
-            <Tabela cab={["Produto", "Garantia", "Qtd", "Unit.", "Total", ""]}>
+            <Tabela cab={["Produto", "Garantia", "Qtd", "Unit.", "Desc. (R$)", "Total", ""]}>
               {itens.map((i, idx) => (
                 <tr key={i.produtoId}>
                   <td className={TD}>{i.descricao}</td>
@@ -406,7 +407,19 @@ function PDV() {
                     </div>
                   </td>
                   <td className={TD}>{brl(i.valorUnitario)}</td>
-                  <td className={TD}>{brl(i.quantidade * i.valorUnitario)}</td>
+                  <td className={TD}>
+                    <CampoMoeda
+                      valor={i.desconto ?? 0}
+                      onValor={(d) => {
+                        const maxDesc = Number((i.quantidade * i.valorUnitario).toFixed(2));
+                        setItens(itens.map((x, j) => (j === idx ? { ...x, desconto: Math.min(maxDesc, Math.max(0, d)) } : x)));
+                      }}
+                      semPrefixo
+                      className="w-20"
+                      placeholder="0,00"
+                    />
+                  </td>
+                  <td className={TD}>{brl(Math.max(0, Number((i.quantidade * i.valorUnitario - (i.desconto ?? 0)).toFixed(2))))}</td>
                   <td className={TD}><Button size="icon" variant="ghost" onClick={() => setItens(itens.filter((_, j) => j !== idx))}><Trash2 className="h-4 w-4" /></Button></td>
                 </tr>
               ))}
@@ -446,7 +459,9 @@ function PDV() {
               )}
             </div>
           </Campo>
-          <Campo rotulo="Desconto (R$)"><CampoMoeda valor={desconto} onValor={setDesconto} /></Campo>
+          <Campo rotulo={descItens > 0 ? `Desconto adicional (R$) · Itens já têm: ${brl(descItens)}` : "Desconto geral (R$)"}>
+            <CampoMoeda valor={desconto} onValor={setDesconto} />
+          </Campo>
 
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-muted-foreground uppercase">Pagamento</span>

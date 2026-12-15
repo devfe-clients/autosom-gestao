@@ -94,7 +94,38 @@ export async function gravar(opts: {
     if (schema) {
       const r = schema.safeParse(carimbado);
       if (!r.success) {
-        const msg = r.error.issues[0]?.message ?? "Dados inválidos";
+        const issue = r.error.issues[0];
+        let msg = "Dados inválidos";
+        if (issue) {
+          const campo = issue.path[0] ? String(issue.path[0]) : "";
+          const nomes: Record<string, string> = {
+            nome: "Nome",
+            codigoBarras: "Código de barras",
+            sku: "Código SKU",
+            localizacao: "Localização",
+            categoria: "Categoria",
+            marca: "Marca",
+            custo: "Custo",
+            precoVenda: "Preço de venda",
+            quantidade: "Quantidade",
+            estoqueMinimo: "Estoque mínimo",
+            telefone: "Telefone",
+            placa: "Placa",
+            modelo: "Modelo",
+          };
+          const rotuloCampo = nomes[campo] || campo;
+          if (issue.code === "too_big" && issue.type === "string") {
+            msg = `${rotuloCampo ? `${rotuloCampo} deve` : "Deve"} ter no máximo ${issue.maximum} caracteres.`;
+          } else if (issue.code === "too_small" && issue.type === "string") {
+            msg = `${rotuloCampo ? `${rotuloCampo} deve` : "Deve"} ter no mínimo ${issue.minimum} caracteres.`;
+          } else if (issue.code === "invalid_type") {
+            msg = rotuloCampo ? `Preencha o campo ${rotuloCampo} corretamente.` : "Preenchimento incorreto.";
+          } else {
+            msg = issue.message.startsWith("String must") || issue.message.startsWith("Expected ")
+              ? (rotuloCampo ? `Campo ${rotuloCampo} inválido.` : "Dados inválidos.")
+              : issue.message;
+          }
+        }
         throw new ValidacaoError(`${NOMES[e.colecao]}: ${msg}`);
       }
       final = r.data as Registro;

@@ -35,16 +35,27 @@ export function NotinhaBalcao({ venda }: { venda: Venda | null }) {
         </div>
 
         <div className="border-b border-dashed border-black py-2">
-          {venda.itens.map((i, idx) => (
-            <div key={`${i.produtoId}-${idx}`} className="mb-1.5 break-inside-avoid">
-              <p className="font-semibold">{i.descricao}</p>
-              <p className="text-[9px] leading-tight text-neutral-700">Garantia: {i.garantia || "Sem garantia"}</p>
-              <div className="flex justify-between">
-                <span>{i.quantidade} x {brl(i.valorUnitario)}</span>
-                <span>{brl(i.quantidade * i.valorUnitario)}</span>
+          {venda.itens.map((i, idx) => {
+            const totalBruto = i.quantidade * i.valorUnitario;
+            const descItem = i.desconto || 0;
+            const totalLiquido = Math.max(0, totalBruto - descItem);
+            return (
+              <div key={`${i.produtoId}-${idx}`} className="mb-1.5 break-inside-avoid">
+                <p className="font-semibold">{i.descricao}</p>
+                <p className="text-[9px] leading-tight text-neutral-700">Garantia: {i.garantia || "Sem garantia"}</p>
+                <div className="flex justify-between">
+                  <span>{i.quantidade} x {brl(i.valorUnitario)}</span>
+                  <span>{brl(totalBruto)}</span>
+                </div>
+                {descItem > 0 && (
+                  <div className="flex justify-between text-[10px] text-neutral-800">
+                    <span>↳ Desconto item</span>
+                    <span>- {brl(descItem)} ({brl(totalLiquido)})</span>
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <div className="space-y-0.5 py-2">
