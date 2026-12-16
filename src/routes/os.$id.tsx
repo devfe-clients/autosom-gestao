@@ -637,7 +637,7 @@ function Editor() {
         </div>
         <div className="nao-imprimir mt-3 flex flex-wrap items-start gap-2">
           <Button size="sm" variant="secondary" onClick={() => up({ itens: [...o.itens, { id: novoId(), tipo: "servico", produtoId: "", descricao: "Mão de obra", quantidade: 1, valorUnitario: 0, custoUnitario: 0, desconto: 0, baixado: false, garantia: "Sem garantia", tecnico: o.tecnico || "" }] })}><Plus className="mr-1 h-4 w-4" />Serviço</Button>
-          <div className="relative w-full sm:w-[28rem]">
+          <div className="relative w-full sm:w-md">
             <Input
               placeholder="Buscar peça ou serviço do estoque (nome, marca ou código)…"
               value={buscaPeca}

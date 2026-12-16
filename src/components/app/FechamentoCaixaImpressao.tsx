@@ -70,9 +70,9 @@ export function FechamentoCaixaImpressao({
             <span className="block text-[9px] text-neutral-600">{resumo.qtd} atendimentos pagos</span>
           </div>
           <div className="rounded border border-neutral-400 bg-neutral-100 p-2">
-            <span className="block text-[10px] font-semibold text-neutral-600">PEÇAS</span>
-            <strong className="text-sm font-extrabold text-black">{brl(resumo.pecas)}</strong>
-            <span className="block text-[9px] text-neutral-600">Custo: {brl(resumo.custo)}</span>
+            <span className="block text-[10px] font-semibold text-neutral-600">PEÇAS (CUSTO)</span>
+            <strong className="text-sm font-extrabold text-black">{brl(resumo.custo)}</strong>
+            <span className="block text-[9px] text-neutral-600">Venda: {brl(resumo.pecas)}</span>
           </div>
           <div className="rounded border border-neutral-400 bg-neutral-100 p-2">
             <span className="block text-[10px] font-semibold text-neutral-600">SERVIÇOS (MÃO DE OBRA)</span>
