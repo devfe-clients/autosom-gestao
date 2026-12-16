@@ -85,6 +85,10 @@ function InputQuantidadePDV({
 }
 
 export const Route = createFileRoute("/pdv")({
+  validateSearch: (s: Record<string, unknown>): { venda?: string } => {
+    const v = s["venda"];
+    return typeof v === "string" || typeof v === "number" ? { venda: String(v) } : {};
+  },
   head: () => meta("PDV / Balcão", "Venda rápida no balcão com leitor de código de barras."),
   component: PDV,
 });
@@ -118,6 +122,17 @@ function PDV() {
   const [edicao, setEdicao] = useState<Edicao | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [impressao, setImpressao] = useState<{ venda: Venda; chave: number } | null>(null);
+  const { venda: vendaParam } = Route.useSearch();
+  const [filtroDe, setFiltroDe] = useState("");
+  const [filtroAte, setFiltroAte] = useState("");
+  const [filtroTexto, setFiltroTexto] = useState(vendaParam ?? "");
+
+  useEffect(() => {
+    if (!vendaParam) return;
+    setFiltroTexto(vendaParam);
+    setFiltroDe("");
+    setFiltroAte("");
+  }, [vendaParam]);
 
   useEffect(() => {
     if (!impressao) return;
@@ -366,6 +381,29 @@ function PDV() {
     ? produtos.filter((p) => bateBusca(`${p.nome} ${p.codigoBarras}`, busca)).slice(0, 60)
     : [];
   const hoje = vendas.filter((v) => v.data.slice(0, 10) === hojeISO());
+  const filtrandoVendas = Boolean(filtroDe || filtroAte || filtroTexto.trim());
+  const ini = filtroDe || filtroAte;
+  const fim = filtroAte || filtroDe;
+  const [diaIni, diaFim] = ini && fim && ini > fim ? [fim, ini] : [ini, fim];
+  const vendasFiltradas = [...vendas]
+    .filter((v) => {
+      const dia = diaLocal(v.data);
+      return (
+        (!diaIni || dia >= diaIni) &&
+        (!diaFim || dia <= diaFim) &&
+        (!filtroTexto.trim() || bateBusca(`${v.numero} ${v.clienteNome ?? ""} ${v.formaPagamento}`, filtroTexto))
+      );
+    })
+    .sort((a, b) => b.data.localeCompare(a.data));
+  const vendasLista = vendasFiltradas.slice(0, filtrandoVendas ? 200 : 15);
+  const totalFiltrado = centavos(vendasFiltradas.reduce((s, v) => s + v.total, 0));
+  function diaVendas(deltaDias: number) {
+    const d = new Date(`${diaLocal()}T12:00:00`);
+    d.setDate(d.getDate() + deltaDias);
+    const dia = diaLocal(d.toISOString());
+    setFiltroDe(dia);
+    setFiltroAte(dia);
+  }
   return (
     <>
     <div className="space-y-4 print:hidden">
@@ -583,8 +621,31 @@ function PDV() {
       </div>
       <div>
         <h2 className="mb-2 font-display text-lg font-bold">Vendas recentes</h2>
+        <div className="mb-3 flex flex-wrap items-end gap-2">
+          <Campo rotulo="De">
+            <Input type="date" value={filtroDe} onChange={(e) => setFiltroDe(e.target.value)} />
+          </Campo>
+          <Campo rotulo="Até">
+            <Input type="date" value={filtroAte} onChange={(e) => setFiltroAte(e.target.value)} />
+          </Campo>
+          <Campo rotulo="Nº, cliente ou pagamento">
+            <Input className="w-48" placeholder="Ex.: V-0123" value={filtroTexto} onChange={(e) => setFiltroTexto(e.target.value)} />
+          </Campo>
+          <Button size="sm" variant="secondary" onClick={() => diaVendas(0)}>Hoje</Button>
+          <Button size="sm" variant="secondary" onClick={() => diaVendas(-1)}>Ontem</Button>
+          {filtrandoVendas && (
+            <Button size="sm" variant="ghost" onClick={() => { setFiltroDe(""); setFiltroAte(""); setFiltroTexto(""); }}>Limpar filtros</Button>
+          )}
+        </div>
+        {filtrandoVendas && (
+          <p className="mb-2 text-xs text-muted-foreground">
+            {vendasFiltradas.length} venda(s) · {brl(totalFiltrado)}
+            {vendasFiltradas.length > 200 ? " · mostrando as 200 mais recentes" : ""}
+          </p>
+        )}
+        {filtrandoVendas && vendasLista.length === 0 && <Vazio>Nenhuma venda encontrada com esses filtros.</Vazio>}
         <Tabela cab={["Nº", "Data", "Itens", "Pagamento", "Total", "Vendedor", ""]}>
-          {[...vendas].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 15).map((v) => (
+          {vendasLista.map((v) => (
             <tr key={v.id}>
               <td className={TD}>{v.numero}</td>
               <td className={TD}>{dataHoraBR(v.data)}</td>

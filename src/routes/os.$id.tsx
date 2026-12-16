@@ -48,6 +48,24 @@ type O = Omit<OrdemServico, "id"> & { id: string };
 const checkVazio = (): Checklist => ({ itens: {}, combustivel: "1/2", km: 0, tensaoBateria: "", pertences: "", observacoes: "", responsavel: "", dataHora: "", fotos: [] });
 const novaOrdem = (id: string): O => ({ id: novoId(), numero: "", tipo: id === "nova-os" ? "os" : "orcamento", clienteId: "", veiculoId: "", status: "Aberta", situacaoOrcamento: "Pendente", emissao: new Date().toISOString(), previsao: "", validadeDias: 30, validade: "30 dias", servicoSolicitado: "", observacoes: "", garantia: "Sem garantia", garantiaDias: 90, tecnico: "", itens: [], descontoGeral: 0, orcamentoOrigemId: "", pago: false, formaPagamento: "", tipoAtendimento: "normal", checklistEntrada: checkVazio() });
 
+const TECNICOS_FIXOS = ["Miguel", "Marcelo", "Eliezer", "Paulo", "Dayane"] as const;
+
+function normalizarTexto(s: string) {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function bateBusca(alvo: string, busca: string) {
+  const tBusca = normalizarTexto(busca);
+  if (!tBusca) return true;
+  const tAlvo = normalizarTexto(alvo);
+  return tBusca.split(" ").filter(Boolean).every((p) => tAlvo.includes(p));
+}
+
 const ABAS = [
   { id: "dados", rotulo: "Dados" },
   { id: "itens", rotulo: "Serviços e produtos" },
@@ -74,7 +92,8 @@ function Editor() {
   const [vencReceber, setVencReceber] = useState(() => diaLocal(new Date(Date.now() + 30 * 86_400_000).toISOString()));
   const [dataPagamento, setDataPagamento] = useState(() => diaLocal());
   const [buscaCliente, setBuscaCliente] = useState("");
-  const [prodSel, setProdSel] = useState("");
+  const [buscaPeca, setBuscaPeca] = useState("");
+  const [pecaAtiva, setPecaAtiva] = useState(0);
   const [aba, setAba] = useState<Aba>("dados");
   const [novoServicoItem, setNovoServicoItem] = useState("");
 
@@ -354,11 +373,17 @@ function Editor() {
       void nav({ to: isOS ? "/os" : "/orcamentos" });
     } catch (e) { toast.error(erroMsg(e)); }
   }
-  function addProduto() {
-    const p = produtos.find((x) => x.id === prodSel);
-    if (!p || !o) return;
+  const sugestoesPeca = buscaPeca.trim()
+    ? produtos
+        .filter((p) => bateBusca(`${p.nome} ${p.marca ?? ""} ${p.codigoBarras ?? ""}`, buscaPeca))
+        .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR") || a.precoVenda - b.precoVenda)
+        .slice(0, 40)
+    : [];
+  function addProduto(p: Produto) {
+    if (!o) return;
     up({ itens: [...o.itens, { id: novoId(), tipo: "produto", produtoId: p.id, descricao: p.nome, quantidade: 1, valorUnitario: p.precoVenda, custoUnitario: p.custo, desconto: 0, baixado: false, garantia: "Sem garantia", tecnico: o.tecnico || "" }] });
-    setProdSel("");
+    setBuscaPeca("");
+    setPecaAtiva(0);
   }
   const ck = o.checklistEntrada ?? checkVazio();
   const abaAtiva: Aba = !isOS && aba === "vistoria" ? "dados" : aba;
@@ -558,38 +583,97 @@ function Editor() {
       <section className="rounded-lg border bg-card p-4">
         <h2 className="mb-3 font-display text-lg font-bold">Serviços e peças</h2>
         <datalist id="lista-tecnicos-os">
-          {Array.from(new Set([...usuarios.map((u) => u.nome), ...ordens.map((ord) => ord.tecnico), o.tecnico].filter(Boolean))).map((t) => (
+          {Array.from(new Set([...TECNICOS_FIXOS, ...usuarios.map((u) => u.nome), ...ordens.map((ord) => ord.tecnico), o.tecnico].filter(Boolean))).map((t) => (
             <option key={t} value={t} />
           ))}
         </datalist>
-        <div className="mb-1 hidden grid-cols-[1fr_130px_60px_110px_110px_90px_36px] gap-2 text-xs font-semibold text-muted-foreground sm:grid">
+        <div className="mb-1 hidden grid-cols-[1fr_170px_60px_110px_100px_110px_100px_36px] gap-2 text-xs font-semibold text-muted-foreground sm:grid">
           <span>Item / Serviço</span>
           <span>Responsável</span>
           <span>Qtd</span>
           <span>Valor unit.</span>
+          <span>Desc. (R$)</span>
           <span>Garantia</span>
           <span className="text-right">Total</span>
           <span></span>
         </div>
         <div className="space-y-2">
           {o.itens.map((i, idx) => (
-            <div key={i.id} className="grid grid-cols-[1fr_130px_60px_110px_110px_90px_36px] items-center gap-2 text-sm">
+            <div key={i.id} className="grid grid-cols-[1fr_170px_60px_110px_100px_110px_100px_36px] items-center gap-2 text-sm">
               <Input placeholder="Descrição" value={i.descricao} disabled={i.tipo === "produto"} onChange={(e) => upItem(idx, { descricao: e.target.value })} />
-              <Input list="lista-tecnicos-os" placeholder={o.tecnico ? `Resp. (${o.tecnico})` : "Responsável"} value={i.tecnico ?? ""} onChange={(e) => upItem(idx, { tecnico: e.target.value })} />
+              <div className="space-y-1">
+                <Input list="lista-tecnicos-os" placeholder={o.tecnico ? `Resp. (${o.tecnico})` : "Responsável"} value={i.tecnico ?? ""} onChange={(e) => upItem(idx, { tecnico: e.target.value })} />
+                <div className="nao-imprimir flex flex-wrap gap-1">
+                  {TECNICOS_FIXOS.map((nome) => (
+                    <button
+                      key={nome}
+                      type="button"
+                      title={i.tecnico === nome ? `Remover ${nome}` : `Definir ${nome} como responsável`}
+                      className={`rounded-full border px-1.5 py-0.5 text-[10px] leading-none transition-colors ${i.tecnico === nome ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:bg-accent hover:text-foreground"}`}
+                      onClick={() => upItem(idx, { tecnico: i.tecnico === nome ? "" : nome })}
+                    >
+                      {nome}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <Input type="number" step="0.01" min="0" value={i.quantidade} disabled={i.baixado} onChange={(e) => upItem(idx, { quantidade: Number(e.target.value) })} />
               <CampoMoeda valor={i.valorUnitario} onValor={(v) => upItem(idx, { valorUnitario: v })} />
+              <CampoMoeda
+                valor={i.desconto ?? 0}
+                onValor={(d) => upItem(idx, { desconto: Math.min(centavos(i.quantidade * i.valorUnitario), Math.max(0, d)) })}
+              />
               <select className={SEL} value={i.garantia || "Sem garantia"} onChange={(e) => upItem(idx, { garantia: e.target.value })}>
                 {opcoesGarantia.map((g) => <option key={g} value={g}>{g}</option>)}
               </select>
-              <span className="text-right">{brl(totalItem(i))}{i.baixado && <span className="block text-[10px] text-success">baixado</span>}</span>
+              <span className="text-right">
+                {brl(totalItem(i))}
+                {(i.desconto ?? 0) > 0 && <span className="block text-[10px] text-muted-foreground line-through">{brl(centavos(i.quantidade * i.valorUnitario))}</span>}
+                {i.baixado && <span className="block text-[10px] text-success">baixado</span>}
+              </span>
               <Button size="icon" variant="ghost" disabled={i.baixado} onClick={() => up({ itens: o.itens.filter((_, j) => j !== idx) })}><Trash2 className="h-4 w-4" /></Button>
             </div>
           ))}
         </div>
-        <div className="nao-imprimir mt-3 flex flex-wrap gap-2">
+        <div className="nao-imprimir mt-3 flex flex-wrap items-start gap-2">
           <Button size="sm" variant="secondary" onClick={() => up({ itens: [...o.itens, { id: novoId(), tipo: "servico", produtoId: "", descricao: "Mão de obra", quantidade: 1, valorUnitario: 0, custoUnitario: 0, desconto: 0, baixado: false, garantia: "Sem garantia", tecnico: o.tecnico || "" }] })}><Plus className="mr-1 h-4 w-4" />Serviço</Button>
-          <select className={`${SEL} w-64`} value={prodSel} onChange={(e) => setProdSel(e.target.value)}><option value="">Peça do estoque…</option>{produtos.map((p) => <option key={p.id} value={p.id}>{p.nome} ({p.quantidade})</option>)}</select>
-          <Button size="sm" variant="secondary" disabled={!prodSel} onClick={addProduto}>Adicionar peça</Button>
+          <div className="relative w-full sm:w-[28rem]">
+            <Input
+              placeholder="Buscar peça ou serviço do estoque (nome, marca ou código)…"
+              value={buscaPeca}
+              onChange={(e) => { setBuscaPeca(e.target.value); setPecaAtiva(0); }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") return void setBuscaPeca("");
+                if (!sugestoesPeca.length) return;
+                if (e.key === "ArrowDown") { e.preventDefault(); setPecaAtiva((n) => Math.min(n + 1, sugestoesPeca.length - 1)); }
+                else if (e.key === "ArrowUp") { e.preventDefault(); setPecaAtiva((n) => Math.max(n - 1, 0)); }
+                else if (e.key === "Enter") {
+                  e.preventDefault();
+                  const p = sugestoesPeca[pecaAtiva];
+                  if (p) addProduto(p);
+                }
+              }}
+            />
+            {sugestoesPeca.length > 0 && (
+              <div className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-md border bg-popover shadow">
+                {sugestoesPeca.map((p, i) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`block w-full px-3 py-2 text-left text-sm hover:bg-accent ${i === pecaAtiva ? "bg-accent" : ""}`}
+                    onMouseEnter={() => setPecaAtiva(i)}
+                    onClick={() => addProduto(p)}
+                  >
+                    <span className="font-semibold">{p.nome}</span>
+                    <span> · </span>
+                    <strong>{brl(p.precoVenda)}</strong>
+                    <span className={p.quantidade <= 0 ? "text-destructive" : "text-muted-foreground"}> · ({p.quantidade} em estoque)</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {buscaPeca.trim() && sugestoesPeca.length === 0 && <p className="mt-1 text-xs text-muted-foreground">Nenhum item encontrado.</p>}
+          </div>
         </div>
         <div className="mt-4 flex flex-col items-end gap-1 text-sm">
           <span>Subtotal {brl(subtotal)}</span>

@@ -219,6 +219,11 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
                         ({i.tipo === "produto" ? "peça" : "serviço"}
                         {i.tecnico ? ` · ${i.tecnico}` : ""})
                       </span>
+                      {(i.desconto ?? 0) > 0 && (
+                        <span className="block text-[10px] text-neutral-600">
+                          Valor bruto {brl(centavos(i.quantidade * i.valorUnitario))} − desconto {brl(i.desconto ?? 0)}
+                        </span>
+                      )}
                     </td>
                     <td className="py-1 pr-2 text-left">{i.garantia || "—"}</td>
                     <td className="py-1 text-right">{i.quantidade}</td>

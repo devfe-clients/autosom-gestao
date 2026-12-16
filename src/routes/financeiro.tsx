@@ -120,7 +120,14 @@ function Contas({ conta }: { conta: Conta }) {
   const { dados: vendas } = useColecao<Venda>("vendas", conta === "empresa");
   const { dados: veiculos } = useColecao<Veiculo>("veiculos", conta === "empresa");
   const [mes, setMes] = useState(hojeISO().slice(0, 7));
-  const periodo = intervaloMes(mes);
+  const [diaDe, setDiaDe] = useState("");
+  const [diaAte, setDiaAte] = useState("");
+  const filtroPorDia = Boolean(diaDe || diaAte);
+  const diaIni = diaDe || diaAte;
+  const diaFim = diaAte || diaDe;
+  const periodo = filtroPorDia
+    ? { de: diaIni <= diaFim ? diaIni : diaFim, ate: diaIni <= diaFim ? diaFim : diaIni }
+    : intervaloMes(mes);
   const [busca, setBusca] = useState("");
   const [tipo, setTipo] = useState("todos");
   const [status, setStatus] = useState("todos");
@@ -164,6 +171,13 @@ function Contas({ conta }: { conta: Conta }) {
       setDeResumo(hoje);
       setAteResumo(hoje);
     }
+  }
+  function filtrarDia(deltaDias: number) {
+    const d = new Date(`${hojeLocal()}T12:00:00`);
+    d.setDate(d.getDate() + deltaDias);
+    const dia = diaLocal(d.toISOString());
+    setDiaDe(dia);
+    setDiaAte(dia);
   }
   const nomeCliente = (l: Lancamento) =>
     clientes.find(
@@ -487,7 +501,7 @@ function Contas({ conta }: { conta: Conta }) {
           </p>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <Stat rotulo="Bruto (entrou)" valor={brl(resumo.bruto)} detalhe={`${resumo.qtd} OS/vendas pagas`} />
-            <Stat rotulo="Peças" valor={brl(resumo.pecas)} detalhe={`Custo: ${brl(resumo.custo)}`} />
+            <Stat rotulo="Peças (custo)" valor={brl(resumo.custo)} detalhe={`Venda: ${brl(resumo.pecas)}`} />
             <Stat rotulo="Serviços (mão de obra)" valor={brl(resumo.servicos)} />
             <Stat rotulo="Líquido (lucro)" valor={brl(resumo.liquido)} detalhe="Bruto − custo das peças" tom="ok" />
             <Stat rotulo="Sem pagar" valor={brl(totalSemPagar)} detalhe={`${semPagar.length} em aberto`} tom="alerta" />
@@ -527,7 +541,14 @@ function Contas({ conta }: { conta: Conta }) {
                             {a.numero}
                           </Link>
                         ) : (
-                          <span className="font-mono font-semibold">{a.numero}</span>
+                          <Link
+                            to="/pdv"
+                            search={{ venda: a.numero }}
+                            title="Abrir esta venda no PDV"
+                            className="font-mono font-semibold text-primary underline-offset-2 hover:underline"
+                          >
+                            {a.numero}
+                          </Link>
                         )}
                       </td>
                       <td className={TD}>{a.origem === "os" ? "OS" : "Balcão"}</td>
@@ -553,6 +574,26 @@ function Contas({ conta }: { conta: Conta }) {
         </section>
         </>
       )}
+      <div className="flex flex-wrap items-end gap-3">
+        <Campo rotulo="Data inicial">
+          <Input aria-label="Data inicial" type="date" value={diaDe} onChange={(e) => setDiaDe(e.target.value)} />
+        </Campo>
+        <Campo rotulo="Data final">
+          <Input aria-label="Data final" type="date" value={diaAte} onChange={(e) => setDiaAte(e.target.value)} />
+        </Campo>
+        <Button size="sm" variant="secondary" onClick={() => filtrarDia(0)}>Hoje</Button>
+        <Button size="sm" variant="secondary" onClick={() => filtrarDia(-1)}>Ontem</Button>
+        {filtroPorDia && (
+          <Button size="sm" variant="ghost" onClick={() => { setDiaDe(""); setDiaAte(""); }}>Limpar datas</Button>
+        )}
+        <p className="text-xs text-muted-foreground">
+          {filtroPorDia
+            ? periodo.de === periodo.ate
+              ? `Só o dia ${dataBR(`${periodo.de}T12:00:00`)} (o mês acima é ignorado).`
+              : `De ${dataBR(`${periodo.de}T12:00:00`)} a ${dataBR(`${periodo.ate}T12:00:00`)} (o mês acima é ignorado).`
+            : "Escolha um dia (ou só a data inicial) para achar um lançamento antigo e pagar, remarcar ou excluir."}
+        </p>
+      </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <Campo rotulo="Buscar">
           <Input

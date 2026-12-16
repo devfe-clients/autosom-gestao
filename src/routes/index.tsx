@@ -221,7 +221,7 @@ function Painel() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <Stat rotulo="Bruto (entrou)" valor={brl(resumoHoje.bruto)} detalhe={`${resumoHoje.qtd} OS/vendas pagas`} />
-            <Stat rotulo="Peças" valor={brl(resumoHoje.pecas)} detalhe={`Custo: ${brl(resumoHoje.custo)}`} />
+            <Stat rotulo="Peças (custo)" valor={brl(resumoHoje.custo)} detalhe={`Venda: ${brl(resumoHoje.pecas)}`} />
             <Stat rotulo="Serviços" valor={brl(resumoHoje.servicos)} />
             <Stat rotulo="Líquido (lucro)" valor={brl(resumoHoje.liquido)} detalhe="Bruto − custo das peças" tom="ok" />
             <Stat rotulo="Sem pagar" valor={brl(totalSemPagarHoje)} detalhe={`${semPagarHoje.length} em aberto`} tom="alerta" />
