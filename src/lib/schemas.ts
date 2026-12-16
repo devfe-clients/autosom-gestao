@@ -251,6 +251,13 @@ export const opcoesValidade = ["30 dias", "3 meses", "Enquanto durarem os estoqu
 export const tiposAtendimento = ["normal", "retorno", "garantia"] as const;
 export type TipoAtendimento = (typeof tiposAtendimento)[number];
 
+export const pagamentoMultiploSchema = z.object({
+  forma: z.enum(formasPagamento),
+  valor: z.number().min(0),
+  valorRecebido: z.number().min(0).optional(),
+});
+export type PagamentoMultiplo = z.infer<typeof pagamentoMultiploSchema>;
+
 export const ordemSchema = z
   .object({
     ...base,
@@ -276,6 +283,7 @@ export const ordemSchema = z
     orcamentoOrigemId: z.string().default(""),
     pago: z.boolean().default(false),
     formaPagamento: z.string().default(""),
+    pagamentos: z.array(pagamentoMultiploSchema).optional(),
     tipoAtendimento: z.enum(tiposAtendimento).default("normal"),
   })
   .refine((o) => o.tipo === "orcamento" || o.veiculoId.length > 0, {
@@ -295,13 +303,6 @@ export const itemVendaSchema = z.object({
   desconto: z.number().min(0).default(0),
   garantia: z.string().max(60).default("Sem garantia"),
 });
-
-export const pagamentoMultiploSchema = z.object({
-  forma: z.enum(formasPagamento),
-  valor: z.number().min(0),
-  valorRecebido: z.number().min(0).optional(),
-});
-export type PagamentoMultiplo = z.infer<typeof pagamentoMultiploSchema>;
 
 export const vendaSchema = z
   .object({

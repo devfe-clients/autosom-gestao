@@ -289,6 +289,20 @@ function Contas({ conta }: { conta: Conta }) {
               detalhe: `OS ${o.numero} sincronizada com data ${form.vencimento}`,
               registro: { ...o, emissao: diaParaISO(form.vencimento, o.emissao) },
             });
+            if ((o.pagamentos?.length ?? 0) > 1) {
+              for (const parte of dados.filter((l) => l.origem === "os" && l.referenciaId === o.id && l.id !== editando.id)) {
+                escritasExtras.push({
+                  colecao,
+                  acao: "alterar",
+                  detalhe: `Parte do pagamento da ${o.numero} sincronizada com data ${form.vencimento}`,
+                  registro: {
+                    ...parte,
+                    vencimento: form.vencimento,
+                    ...(parte.pagoEm ? { pagoEm: diaParaISO(form.vencimento, parte.pagoEm) } : {}),
+                  },
+                });
+              }
+            }
           }
         }
       }

@@ -12,7 +12,7 @@ import { useAuth } from "@/lib/auth";
 import { meta } from "@/lib/meta";
 import { brl, dataHoraBR, linkWhatsApp } from "@/lib/calc";
 import { totalOrdem } from "@/lib/relatorios";
-import { imprimirExtratoCobranca, mensagemCobranca, type Pendencia } from "@/lib/extrato-cobranca";
+import { imprimirExtratoCobranca, mensagemCobranca, montarPendencias } from "@/lib/extrato-cobranca";
 import type { Cliente, ContatoCliente, Lancamento, OrdemServico, Veiculo, Venda } from "@/lib/schemas";
 
 export const Route = createFileRoute("/clientes")({
@@ -82,26 +82,7 @@ function Clientes() {
       ].sort((a, b) => b.data.localeCompare(a.data))
     : [];
   const totalCompras = compras.reduce((s, c) => s + c.total, 0);
-  const nomeVeiculo = (id: string) => {
-    const v = veiculos.find((x) => x.id === id);
-    return v ? `${[v.marca, v.modelo].filter(Boolean).join(" ")}${v.placa ? ` (${v.placa})` : ""}`.trim() : "";
-  };
-  const pendencias: Pendencia[] = historico
-    ? [
-        ...vendas
-          .filter((v) => v.clienteId === historico.id && v.formaPagamento === "A receber")
-          .flatMap((v) => {
-            const l = lancamentos.find((x) => x.origem === "pdv" && x.referenciaId === v.id);
-            const pago = l ? (l.valorPago ?? (l.pagoEm ? l.valor : 0)) : 0;
-            const devido = Math.round(((l ? l.valor : v.total) - pago) * 100) / 100;
-            if (devido <= 0.004) return [];
-            return [{ id: v.id, data: v.data, doc: v.numero, origem: "Balcão" as const, veiculo: "", detalhe: v.itens.map((i) => `${i.quantidade}x ${i.descricao}`).join(", "), valor: devido }];
-          }),
-        ...ordens
-          .filter((o) => o.tipo === "os" && o.clienteId === historico.id && o.status === "Entregue" && !o.pago)
-          .map((o) => ({ id: o.id, data: o.emissao, doc: o.numero, origem: "OS" as const, veiculo: nomeVeiculo(o.veiculoId), detalhe: o.itens.map((i) => i.descricao).join(", "), valor: totalOrdem(o) })),
-      ].sort((a, b) => a.data.localeCompare(b.data))
-    : [];
+  const pendencias = historico ? montarPendencias(historico.id, { ordens, vendas, veiculos, lancamentos }) : [];
   const totalDevido = pendencias.reduce((s, p) => s + p.valor, 0);
   const msgCobranca = historico ? mensagemCobranca(historico, pendencias, totalDevido) : "";
   function imprimirExtrato() {

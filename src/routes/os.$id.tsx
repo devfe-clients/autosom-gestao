@@ -32,6 +32,7 @@ import {
   type ItemOS,
   type Lancamento,
   type OrdemServico,
+  type PagamentoMultiplo,
   type Produto,
   type Usuario,
   type Veiculo,
@@ -89,6 +90,8 @@ function Editor() {
   const [o, setO] = useState<O | null>(() => (novo ? novaOrdem(id) : null));
   const carregadoIdRef = useRef<string | null>(null);
   const [forma, setForma] = useState<string>("PIX");
+  const [dividir, setDividir] = useState(false);
+  const [partes, setPartes] = useState<{ forma: FormaPagamento; valor: number; recebido?: string }[]>([{ forma: "Crédito", valor: 0 }, { forma: "PIX", valor: 0 }]);
   const [vencReceber, setVencReceber] = useState(() => diaLocal(new Date(Date.now() + 30 * 86_400_000).toISOString()));
   const [dataPagamento, setDataPagamento] = useState(() => diaLocal());
   const [buscaCliente, setBuscaCliente] = useState("");
@@ -145,7 +148,7 @@ function Editor() {
     const x = ordens.find((r) => r.id === id);
     if (x) {
       setO({ ...x, tipoAtendimento: x.tipoAtendimento ?? "normal", checklistEntrada: x.checklistEntrada ?? checkVazio() });
-      if (x.formaPagamento) setForma(x.formaPagamento);
+      if ((formasPagamentoOS as readonly string[]).includes(x.formaPagamento)) setForma(x.formaPagamento);
       carregadoIdRef.current = id;
     }
   }, [id, novo, ordens, carregando]);
@@ -164,6 +167,8 @@ function Editor() {
   const salvo = ordens.find((r) => r.id === o.id);
   const subtotal = somaItens(o.itens);
   const total = centavos(subtotal - o.descontoGeral);
+  const somaPartes = centavos(partes.reduce((s, p) => s + p.valor, 0));
+  const falta = centavos(total - somaPartes);
   const cliente = clientes.find((c) => c.id === o.clienteId);
   const veiculo = veiculos.find((v) => v.id === o.veiculoId);
   const anteriores = o.veiculoId
@@ -193,18 +198,20 @@ function Editor() {
       const escritas: any[] = [{ colecao: "ordens", registro: reg, ...(acao ? { acao } : {}), ...(detalhe ? { detalhe } : {}) }];
 
       // Se a data da OS foi alterada e já houver lançamento financeiro, atualiza a data no Financeiro também
-      const lancamentoVinculado = lancamentos.find((l) => l.origem === "os" && l.referenciaId === o.id);
-      if (lancamentoVinculado && salvo && diaLocal(reg.emissao) !== diaLocal(salvo.emissao)) {
+      const vinculados = lancamentos.filter((l) => l.origem === "os" && l.referenciaId === o.id);
+      if (salvo && diaLocal(reg.emissao) !== diaLocal(salvo.emissao)) {
         const novoDia = diaLocal(reg.emissao);
-        escritas.push({
-          colecao: "lancamentos",
-          registro: {
-            ...lancamentoVinculado,
-            vencimento: novoDia,
-            ...(lancamentoVinculado.pagoEm ? { pagoEm: diaParaISO(novoDia, lancamentoVinculado.pagoEm) } : {}),
-          },
-          detalhe: `Data da OS ${numero} ajustada para ${dataBR(`${novoDia}T12:00:00`)}`,
-        });
+        for (const l of vinculados) {
+          escritas.push({
+            colecao: "lancamentos",
+            registro: {
+              ...l,
+              vencimento: novoDia,
+              ...(l.pagoEm ? { pagoEm: diaParaISO(novoDia, l.pagoEm) } : {}),
+            },
+            detalhe: `Data da OS ${numero} ajustada para ${dataBR(`${novoDia}T12:00:00`)}`,
+          });
+        }
       }
 
       await gravar({ autor, escritas });
@@ -241,7 +248,7 @@ function Editor() {
       const emissaoFinal = diaEfetivo !== diaLocal() && diaLocal(o.emissao) === diaLocal()
         ? diaParaISO(diaEfetivo, o.emissao)
         : o.emissao;
-      const reg = { ...o, emissao: emissaoFinal, pago: true, formaPagamento: formaFinal };
+      const reg = { ...o, emissao: emissaoFinal, pago: true, formaPagamento: formaFinal, pagamentos: [] };
       const escritas: any[] = [
         {
           colecao: "ordens",
@@ -301,12 +308,63 @@ function Editor() {
     }
   }
 
+  async function pagarDividido() {
+    if (!o || !salvo) return void toast.error("Salve a OS antes.");
+    if (partes.some((p) => p.forma === "Dinheiro" && p.recebido && Number(p.recebido) < p.valor)) {
+      return void toast.error("O valor entregue em dinheiro deve ser maior ou igual à parte em dinheiro.");
+    }
+    const pagamentos = partes.map((p) => {
+      const item: PagamentoMultiplo = { forma: p.forma, valor: centavos(p.valor) };
+      if (p.forma === "Dinheiro" && p.recebido && Number(p.recebido) > 0) item.valorRecebido = Number(p.recebido);
+      return item;
+    });
+    if (pagamentos.some((p) => p.valor <= 0)) return void toast.error("Informe o valor de todas as formas de pagamento.");
+    const soma = centavos(pagamentos.reduce((s, p) => s + p.valor, 0));
+    if (Math.abs(soma - total) > 0.004) return void toast.error(`A soma das partes (${brl(soma)}) precisa fechar o total da OS (${brl(total)}).`);
+    try {
+      const diaEfetivo = dataPagamento || diaLocal(o.emissao) || diaLocal();
+      const pagoEm = diaEfetivo === diaLocal() ? new Date().toISOString() : diaParaISO(diaEfetivo);
+      const emissaoFinal = diaEfetivo !== diaLocal() && diaLocal(o.emissao) === diaLocal()
+        ? diaParaISO(diaEfetivo, o.emissao)
+        : o.emissao;
+      const descricao = pagamentos.map((p) => `${p.forma} ${brl(p.valor)}`).join(" + ");
+      const reg = { ...o, emissao: emissaoFinal, pago: true, formaPagamento: descricao, pagamentos };
+      const escritas: any[] = [
+        { colecao: "ordens", registro: reg, acao: "pagamento", detalhe: `Pagamento ${o.numero} · ${brl(total)} · ${descricao}` },
+        ...pagamentos.map((p) => ({
+          colecao: "lancamentos",
+          acao: "pagamento",
+          detalhe: `Recebido ${o.numero} · ${p.forma} · ${brl(p.valor)}`,
+          registro: {
+            id: novoId(),
+            tipo: "receber",
+            descricao: `OS ${o.numero} · ${cliente?.nome ?? ""}`,
+            valor: p.valor,
+            vencimento: diaEfetivo,
+            pagoEm,
+            formaPagamento: p.forma,
+            categoria: "Serviços",
+            origem: "os",
+            referenciaId: o.id,
+            baixadoPor: autor.nome,
+            clienteId: o.clienteId,
+          },
+        })),
+      ];
+      await gravar({ autor, escritas });
+      setO(reg);
+      toast.success("Pagamento dividido registrado");
+    } catch (e) {
+      toast.error(erroMsg(e));
+    }
+  }
+
   async function reabrirPagamento() {
     if (!o || !salvo || !ehProprietaria) return;
     if (!confirm(`Reabrir o pagamento da ${o.numero}? O status de pagamento volta para Em aberto.`)) return;
     try {
       const lancamentosVinculados = lancamentos.filter((l) => l.origem === "os" && l.referenciaId === o.id);
-      const reg = { ...o, pago: false, formaPagamento: "" };
+      const reg = { ...o, pago: false, formaPagamento: "", pagamentos: [] };
       await gravar({
         autor,
         escritas: [
@@ -696,31 +754,121 @@ function Editor() {
           <Button variant="secondary" onClick={() => void baixarPecas()}><PackageMinus className="mr-1 h-4 w-4" />Dar baixa nas peças</Button>
           {!o.pago ? (
             <>
-              <Campo rotulo="Forma de pagamento" className="w-48">
-                <select className={SEL} value={forma} onChange={(e) => setForma(e.target.value)}>
-                  {formasPagamentoOS.map((f) => (
-                    <option key={f}>{f}</option>
-                  ))}
-                </select>
-              </Campo>
-              {forma === "A receber" && total > 0 && (
-                <Campo rotulo="Vencimento" className="w-44">
-                  <Input type="date" value={vencReceber} onChange={(e) => setVencReceber(e.target.value)} />
-                </Campo>
+              {total > 0 && (
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase text-muted-foreground">Pagamento</span>
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-primary hover:underline"
+                    onClick={() => {
+                      if (!dividir) {
+                        const metade = centavos(total / 2);
+                        setPartes([
+                          { forma: "Crédito", valor: metade },
+                          { forma: "PIX", valor: centavos(total - metade) },
+                        ]);
+                      }
+                      setDividir(!dividir);
+                    }}
+                  >
+                    {dividir ? "Voltar para 1 forma única" : "+ Dividir em 2 ou 3 formas"}
+                  </button>
+                </div>
               )}
-              {forma !== "A receber" && forma !== "Não cobrado" && total > 0 && (
-                <Campo rotulo="Data do pagamento" className="w-44">
-                  <Input type="date" value={dataPagamento} onChange={(e) => setDataPagamento(e.target.value)} />
-                </Campo>
+              {dividir && total > 0 ? (
+                <div className="w-full space-y-2">
+                  <div className="space-y-2 rounded-md border border-dashed border-primary/40 bg-primary/5 p-2.5">
+                    <p className="text-xs font-medium text-muted-foreground">Dividir pagamento (2 ou 3 formas):</p>
+                    {partes.map((p, idx) => (
+                      <div key={idx} className="space-y-1 rounded border bg-background p-2 text-xs">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-semibold">{idx + 1}ª Forma:</span>
+                          {partes.length > 2 && (
+                            <button type="button" className="text-destructive hover:underline" onClick={() => setPartes(partes.filter((_, j) => j !== idx))}>
+                              Remover
+                            </button>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-[1fr_100px] gap-1.5">
+                          <select
+                            aria-label={`Forma ${idx + 1}`}
+                            className={SEL}
+                            value={p.forma}
+                            onChange={(e) => setPartes(partes.map((x, j) => (j === idx ? { ...x, forma: e.target.value as FormaPagamento } : x)))}
+                          >
+                            {formasPagamento.map((f) => (
+                              <option key={f}>{f}</option>
+                            ))}
+                          </select>
+                          <CampoMoeda valor={p.valor} onValor={(v) => setPartes(partes.map((x, j) => (j === idx ? { ...x, valor: v } : x)))} />
+                        </div>
+                        {p.forma === "Dinheiro" && (
+                          <div className="mt-1 flex items-center justify-between gap-2">
+                            <span>Valor entregue:</span>
+                            <Input
+                              type="number"
+                              placeholder="R$"
+                              className="h-7 w-24 text-right text-xs"
+                              value={p.recebido ?? ""}
+                              onChange={(e) => setPartes(partes.map((x, j) => (j === idx ? { ...x, recebido: e.target.value } : x)))}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {partes.length < 3 && (
+                      <Button type="button" variant="outline" size="sm" className="w-full text-xs" onClick={() => setPartes([...partes, { forma: "Dinheiro", valor: Math.max(0, falta) }])}>
+                        + Adicionar 3ª forma de pagamento
+                      </Button>
+                    )}
+                    <div className="pt-1 text-xs">
+                      {Math.abs(falta) <= 0.004 ? (
+                        <p className="font-semibold text-emerald-600 dark:text-emerald-400">✓ Soma bateu certinho: {brl(somaPartes)}</p>
+                      ) : falta > 0 ? (
+                        <p className="font-semibold text-amber-600 dark:text-amber-400">Falta informar: {brl(falta)}</p>
+                      ) : (
+                        <p className="font-semibold text-destructive">Passou do total em: {brl(-falta)}</p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <Campo rotulo="Data do pagamento" className="w-44">
+                      <Input type="date" value={dataPagamento} onChange={(e) => setDataPagamento(e.target.value)} />
+                    </Campo>
+                    <Button disabled={Math.abs(falta) > 0.004} onClick={() => void pagarDividido()}>
+                      <Wallet className="mr-1 h-4 w-4" />Registrar pagamento {brl(total)}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <Campo rotulo="Forma de pagamento" className="w-48">
+                    <select className={SEL} value={forma} onChange={(e) => setForma(e.target.value)}>
+                      {formasPagamentoOS.map((f) => (
+                        <option key={f}>{f}</option>
+                      ))}
+                    </select>
+                  </Campo>
+                  {forma === "A receber" && total > 0 && (
+                    <Campo rotulo="Vencimento" className="w-44">
+                      <Input type="date" value={vencReceber} onChange={(e) => setVencReceber(e.target.value)} />
+                    </Campo>
+                  )}
+                  {forma !== "A receber" && forma !== "Não cobrado" && total > 0 && (
+                    <Campo rotulo="Data do pagamento" className="w-44">
+                      <Input type="date" value={dataPagamento} onChange={(e) => setDataPagamento(e.target.value)} />
+                    </Campo>
+                  )}
+                  <Button onClick={() => void pagar()}>
+                    <Wallet className="mr-1 h-4 w-4" />
+                    {forma === "Não cobrado" || total <= 0
+                      ? "Registrar (Não cobrado)"
+                      : forma === "A receber"
+                        ? `Lançar a receber ${brl(total)}`
+                        : `Registrar pagamento ${brl(total)}`}
+                  </Button>
+                </>
               )}
-              <Button onClick={() => void pagar()}>
-                <Wallet className="mr-1 h-4 w-4" />
-                {forma === "Não cobrado" || total <= 0
-                  ? "Registrar (Não cobrado)"
-                  : forma === "A receber"
-                    ? `Lançar a receber ${brl(total)}`
-                    : `Registrar pagamento ${brl(total)}`}
-              </Button>
             </>
           ) : (
             ehProprietaria && (

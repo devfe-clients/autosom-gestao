@@ -5,14 +5,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader, StatusBadge, Tabela, TD, Vazio } from "./kit";
 import { BadgeAtendimento } from "./BadgeAtendimento";
+import { AcoesCobranca } from "./AcoesCobranca";
 import { useColecao } from "@/lib/db";
-import { brl, dataBR, somaItens } from "@/lib/calc";
-import type { Cliente, OrdemServico, Veiculo } from "@/lib/schemas";
+import { useAuth } from "@/lib/auth";
+import { brl, centavos, dataBR, somaItens } from "@/lib/calc";
+import { montarPendencias, saldoOS, totalPendencias } from "@/lib/extrato-cobranca";
+import type { Cliente, Lancamento, OrdemServico, Veiculo, Venda } from "@/lib/schemas";
 
 export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
+  const { usuario } = useAuth();
+  const ehProprietaria = usuario?.perfil === "proprietaria";
   const { dados } = useColecao<OrdemServico>("ordens");
   const { dados: clientes } = useColecao<Cliente>("clientes");
   const { dados: veiculos } = useColecao<Veiculo>("veiculos");
+  const { dados: vendas } = useColecao<Venda>("vendas");
+  const { dados: lancamentos, carregando: carregandoLanc } = useColecao<Lancamento>("lancamentos", ehProprietaria);
   const [busca, setBusca] = useState("");
   const [status, setStatus] = useState("");
   const [aReceber, setAReceber] = useState(false);
@@ -20,26 +27,37 @@ export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
   const search: { t?: "orcamento" } = os ? {} : { t: "orcamento" };
   const cli = (id: string) => clientes.find((c) => c.id === id);
   const placa = (id: string) => veiculos.find((v) => v.id === id)?.placa ?? "";
-  const lista = dados
+  const termo = busca.trim().toLowerCase();
+  const digitos = busca.replace(/\D/g, "");
+  const telefoneBate = (telefone: string) => digitos.length >= 3 && telefone.replace(/\D/g, "").includes(digitos);
+  const filtradas = dados
     .filter((o) => o.tipo === tipo)
-    .filter((o) => !status || (os ? o.status : o.situacaoOrcamento) === status)
-    .filter((o) => !aReceber || (o.tipo === "os" && !o.pago && o.status !== "Cancelada"))
     .filter((o) => {
-      const termo = busca.trim().toLowerCase();
       if (!termo) return true;
       const c = cli(o.clienteId);
-      const digitos = busca.replace(/\D/g, "");
-      const telDigitos = (c?.telefone || "").replace(/\D/g, "");
       const texto = `${o.numero} ${c?.nome ?? ""} ${c?.telefone ?? ""} ${placa(o.veiculoId)}`.toLowerCase();
-      return (
-        texto.includes(termo) ||
-        (digitos.length >= 3 && telDigitos.includes(digitos))
-      );
-    })
+      return texto.includes(termo) || telefoneBate(c?.telefone || "");
+    });
+  const pendentes = filtradas.filter((o) => saldoOS(o, lancamentos) > 0);
+  const totalPendente = centavos(pendentes.reduce((s, o) => s + saldoOS(o, lancamentos), 0));
+  const lista = filtradas
+    .filter((o) => !status || (os ? o.status : o.situacaoOrcamento) === status)
+    .filter((o) => !aReceber || saldoOS(o, lancamentos) > 0)
     .sort((a, b) => b.numero.localeCompare(a.numero));
   const opcoes = os ? ["Aberta", "Em execução", "Aguardando peça", "Pronta", "Entregue", "Cancelada"] : ["Pendente", "Aprovado", "Reprovado", "Convertido"];
-  const pendentes = dados.filter((o) => o.tipo === "os" && !o.pago && o.status !== "Cancelada");
-  const totalPendente = pendentes.reduce((s, o) => s + (somaItens(o.itens) - o.descontoGeral), 0);
+  const candidatos = new Set(pendentes.map((o) => o.clienteId));
+  if (termo) {
+    clientes
+      .filter((c) => (c.nome || "").toLowerCase().includes(termo) || telefoneBate(c.telefone || ""))
+      .forEach((c) => candidatos.add(c.id));
+  }
+  const devedores = os && ehProprietaria && !carregandoLanc && (termo || aReceber)
+    ? clientes
+        .filter((c) => candidatos.has(c.id))
+        .map((c) => ({ cliente: c, itens: montarPendencias(c.id, { ordens: dados, vendas, veiculos, lancamentos }) }))
+        .filter((d) => d.itens.length > 0)
+    : [];
+  const devedor = devedores.length === 1 ? devedores[0] : undefined;
   return (
     <div className="space-y-4">
       <PageHeader titulo={os ? "Ordens de serviço" : "Orçamentos"} acoes={
@@ -60,6 +78,16 @@ export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
           </Button>
         )}
       </div>
+      {devedor && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
+          <p className="text-sm">
+            <strong>{devedor.cliente.nome}</strong> · {devedor.itens.length} pendência(s) · {brl(totalPendencias(devedor.itens))}
+            <span className="block text-xs text-muted-foreground">Extrato: OSs entregues ou faturadas e vendas do balcão</span>
+          </p>
+          <AcoesCobranca cliente={devedor.cliente} pendencias={devedor.itens} />
+        </div>
+      )}
+      {devedores.length > 1 && <p className="text-xs text-muted-foreground">Há mais de um cliente com pendência. Refine a busca para liberar a cobrança.</p>}
       {lista.length === 0 ? <Vazio>Nenhum registro.</Vazio> : (
         <Tabela cab={["Nº", "Emissão", "Cliente", "Placa", "Total", "Situação", "Pago", ""]}>
           {lista.map((o) => (
@@ -86,7 +114,7 @@ export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
               </td>
               <td className={TD}>
                 {o.pago ? (
-                  o.formaPagamento === "A receber" ? (
+                  o.formaPagamento === "A receber" && (!ehProprietaria || saldoOS(o, lancamentos) > 0) ? (
                     <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
                       A receber
                     </span>

@@ -19,7 +19,9 @@ import { ContaTabs } from "@/components/app/ContaTabs";
 import { useColecao } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
 import { meta } from "@/lib/meta";
-import { brl, hojeISO } from "@/lib/calc";
+import { brl, dataBR, hojeISO } from "@/lib/calc";
+import { AcoesCobranca } from "@/components/app/AcoesCobranca";
+import { montarPendencias, totalPendencias } from "@/lib/extrato-cobranca";
 import {
   dentroPeriodo,
   exportarCSV,
@@ -98,6 +100,10 @@ function RelatorioConta({ conta }: { conta: Conta }) {
   const nome = (id: string) => clientes.find((c) => c.id === id)?.nome ?? "Sem cliente";
   const clienteLanc = (l: Lancamento) =>
     l.clienteId || ordens.find((o) => o.id === l.referenciaId)?.clienteId || "";
+  const clienteCobranca = empresa ? clientes.find((c) => c.id === clienteId) : undefined;
+  const pendenciasCliente = clienteCobranca
+    ? montarPendencias(clienteCobranca.id, { ordens, vendas, veiculos, lancamentos: lanc })
+    : [];
   const financeiros = lanc.filter(
     (l) =>
       (tipo === "todos" || l.tipo === tipo) &&
@@ -891,6 +897,34 @@ function RelatorioConta({ conta }: { conta: Conta }) {
               )}
             />
           </div>
+        )}
+        {clienteCobranca && !carregando && pendenciasCliente.length > 0 && (
+          <section className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold">
+                Em aberto · {clienteCobranca.nome} · {brl(totalPendencias(pendenciasCliente))}
+              </h2>
+              <AcoesCobranca
+                cliente={clienteCobranca}
+                pendencias={pendenciasCliente}
+                rotuloImprimir="Imprimir Extrato de Cobrança"
+                rotuloZap="Enviar Extrato via WhatsApp"
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">Inclui todas as pendências do cliente, sem considerar o período e os demais filtros.</p>
+            <Tabela cab={["Data", "Nº", "Origem", "Veículo", "Itens / Serviços", "Valor"]}>
+              {pendenciasCliente.map((p) => (
+                <tr key={p.id}>
+                  <td className={TD}>{dataBR(p.data)}</td>
+                  <td className={TD}>{p.doc}</td>
+                  <td className={TD}>{p.origem}</td>
+                  <td className={TD}>{p.veiculo || "—"}</td>
+                  <td className={TD}>{p.detalhe}</td>
+                  <td className={`${TD} whitespace-nowrap`}>{brl(p.valor)}</td>
+                </tr>
+              ))}
+            </Tabela>
+          </section>
         )}
         <section className="space-y-3 pt-2">
           <h2 className="text-base font-semibold text-foreground">

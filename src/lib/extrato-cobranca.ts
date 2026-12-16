@@ -1,5 +1,7 @@
-import { brl, dataBR, dataHoraBR } from "./calc";
-import type { Cliente } from "./schemas";
+import { brl, centavos, dataBR, dataHoraBR } from "./calc";
+import { restante } from "./financeiro";
+import { totalOrdem } from "./relatorios";
+import type { Cliente, Lancamento, OrdemServico, Veiculo, Venda } from "./schemas";
 
 export type Pendencia = {
   id: string;
@@ -11,6 +13,47 @@ export type Pendencia = {
   valor: number;
 };
 
+/** Quanto ainda falta receber de uma OS (0 se quitada, cancelada ou não cobrada). */
+export function saldoOS(o: OrdemServico, lancamentos: Lancamento[]): number {
+  if (o.tipo !== "os" || o.status === "Cancelada" || o.formaPagamento === "Não cobrado") return 0;
+  if (o.pago && o.formaPagamento !== "A receber") return 0;
+  const total = Math.max(0, totalOrdem(o));
+  if (!o.pago) return total;
+  const vinculados = lancamentos.filter((l) => l.origem === "os" && l.referenciaId === o.id);
+  if (vinculados.length === 0) return total;
+  return Math.max(0, centavos(vinculados.reduce((s, l) => s + restante(l), 0)));
+}
+
+/** Tudo o que o cliente deve: OSs entregues ou faturadas "A receber" e vendas do balcão. */
+export function montarPendencias(
+  clienteId: string,
+  dados: { ordens: OrdemServico[]; vendas: Venda[]; veiculos: Veiculo[]; lancamentos: Lancamento[] },
+): Pendencia[] {
+  const { ordens, vendas, veiculos, lancamentos } = dados;
+  const nomeVeiculo = (id: string) => {
+    const v = veiculos.find((x) => x.id === id);
+    return v ? `${[v.marca, v.modelo].filter(Boolean).join(" ")}${v.placa ? ` (${v.placa})` : ""}`.trim() : "";
+  };
+  const balcao: Pendencia[] = vendas
+    .filter((v) => v.clienteId === clienteId && v.formaPagamento === "A receber")
+    .flatMap((v) => {
+      const l = lancamentos.find((x) => x.origem === "pdv" && x.referenciaId === v.id);
+      const devido = centavos(l ? restante(l) : v.total);
+      if (devido <= 0.004) return [];
+      return [{ id: v.id, data: v.data, doc: v.numero, origem: "Balcão" as const, veiculo: "", detalhe: v.itens.map((i) => `${i.quantidade}x ${i.descricao}`).join(", "), valor: devido }];
+    });
+  const servicos: Pendencia[] = ordens
+    .filter((o) => o.clienteId === clienteId && (o.status === "Entregue" || o.formaPagamento === "A receber"))
+    .flatMap((o) => {
+      const devido = saldoOS(o, lancamentos);
+      if (devido <= 0.004) return [];
+      return [{ id: o.id, data: o.emissao, doc: o.numero, origem: "OS" as const, veiculo: nomeVeiculo(o.veiculoId), detalhe: o.itens.map((i) => i.descricao).join(", "), valor: devido }];
+    });
+  return [...balcao, ...servicos].sort((a, b) => a.data.localeCompare(b.data));
+}
+
+export const totalPendencias = (itens: Pendencia[]) => centavos(itens.reduce((s, p) => s + p.valor, 0));
+
 const dia = (s: string) => dataBR(s.length === 10 ? `${s}T12:00:00` : s);
 
 const MAPA: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -18,7 +61,10 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => MAPA[c] ?? c);
 
 export function mensagemCobranca(cliente: Cliente, itens: Pendencia[], total: number) {
   const linhas = itens
-    .map((p) => `• ${dia(p.data)} · ${p.origem} ${p.doc}${p.veiculo ? ` · ${p.veiculo}` : ""} · ${brl(p.valor)}`)
+    .map((p) => {
+      const detalhe = p.detalhe.length > 120 ? `${p.detalhe.slice(0, 117)}...` : p.detalhe;
+      return `• ${dia(p.data)} · ${p.origem} ${p.doc}${p.veiculo ? ` · ${p.veiculo}` : ""} · ${brl(p.valor)}${detalhe ? `\n   ${detalhe}` : ""}`;
+    })
     .join("\n");
   return `Olá ${cliente.nome}! Aqui é da Adriano Auto Som. Identificamos valores em aberto no seu cadastro:\n\n${linhas}\n\nTotal em aberto: ${brl(total)}.\n\nPodemos combinar o pagamento? Obrigado!`;
 }

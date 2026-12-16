@@ -251,6 +251,14 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
                     : "PAGO"}
               </p>
             )}
+            {o.pago && o.pagamentos && o.pagamentos.length > 1 && (
+              <p className="text-right text-[11px]">
+                Pagamento dividido:{" "}
+                {o.pagamentos
+                  .map((p) => `${p.forma === "Crédito" || p.forma === "Débito" ? `Cartão de ${p.forma}` : p.forma} (${brl(p.valor)})`)
+                  .join(", ")}
+              </p>
+            )}
           </div>
         </Quadro>
         {mostrarGarantiaGeral && (
