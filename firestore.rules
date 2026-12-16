@@ -82,7 +82,7 @@ service cloud.firestore {
         && p.valor <= d.valor - valorPago(anterior)
         && valorPago(d) - valorPago(anterior) - p.valor >= -0.001
         && valorPago(d) - valorPago(anterior) - p.valor <= 0.001
-        && p.formaPagamento in ['Dinheiro', 'PIX', 'Débito', 'Crédito', 'Boleto', 'Transferência']
+        && p.formaPagamento in ['Dinheiro', 'PIX', 'QR Code', 'Débito', 'Crédito', 'Boleto', 'Transferência']
         && textoOk(p.get('data', null), 10, 40)
         && textoOk(p.get('usuarioNome', null), 1, 120)
         && textoOk(p.get('id', null), 1, 200);

@@ -85,7 +85,7 @@ function Editor() {
   const { dados: veiculos } = useColecao<Veiculo>("veiculos");
   const { dados: produtos } = useColecao<Produto>("produtos");
   const { dados: usuarios } = useColecao<Usuario>("usuarios");
-  const { dados: lancamentos } = useColecao<Lancamento>("lancamentos", usuario?.perfil === "proprietaria");
+  const { dados: lancamentos } = useColecao<Lancamento>("lancamentos");
   const novo = id === "nova-os" || id === "novo-orcamento";
   const [o, setO] = useState<O | null>(() => (novo ? novaOrdem(id) : null));
   const carregadoIdRef = useRef<string | null>(null);

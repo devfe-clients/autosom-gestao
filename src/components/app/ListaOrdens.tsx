@@ -7,19 +7,18 @@ import { PageHeader, StatusBadge, Tabela, TD, Vazio } from "./kit";
 import { BadgeAtendimento } from "./BadgeAtendimento";
 import { AcoesCobranca } from "./AcoesCobranca";
 import { useColecao } from "@/lib/db";
-import { useAuth } from "@/lib/auth";
+;
 import { brl, centavos, dataBR, somaItens } from "@/lib/calc";
 import { montarPendencias, saldoOS, totalPendencias } from "@/lib/extrato-cobranca";
 import type { Cliente, Lancamento, OrdemServico, Veiculo, Venda } from "@/lib/schemas";
 
 export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
-  const { usuario } = useAuth();
-  const ehProprietaria = usuario?.perfil === "proprietaria";
+
   const { dados } = useColecao<OrdemServico>("ordens");
   const { dados: clientes } = useColecao<Cliente>("clientes");
   const { dados: veiculos } = useColecao<Veiculo>("veiculos");
   const { dados: vendas } = useColecao<Venda>("vendas");
-  const { dados: lancamentos, carregando: carregandoLanc } = useColecao<Lancamento>("lancamentos", ehProprietaria);
+  const { dados: lancamentos, carregando: carregandoLanc } = useColecao<Lancamento>("lancamentos");
   const [busca, setBusca] = useState("");
   const [status, setStatus] = useState("");
   const [aReceber, setAReceber] = useState(false);
@@ -51,7 +50,7 @@ export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
       .filter((c) => (c.nome || "").toLowerCase().includes(termo) || telefoneBate(c.telefone || ""))
       .forEach((c) => candidatos.add(c.id));
   }
-  const devedores = os && ehProprietaria && !carregandoLanc && (termo || aReceber)
+  const devedores = os && !carregandoLanc && (termo || aReceber)
     ? clientes
         .filter((c) => candidatos.has(c.id))
         .map((c) => ({ cliente: c, itens: montarPendencias(c.id, { ordens: dados, vendas, veiculos, lancamentos }) }))
@@ -114,7 +113,7 @@ export function ListaOrdens({ tipo }: { tipo: "os" | "orcamento" }) {
               </td>
               <td className={TD}>
                 {o.pago ? (
-                  o.formaPagamento === "A receber" && (!ehProprietaria || saldoOS(o, lancamentos) > 0) ? (
+                  o.formaPagamento === "A receber" && saldoOS(o, lancamentos) > 0 ? (
                     <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
                       A receber
                     </span>
