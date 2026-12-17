@@ -51,6 +51,55 @@ const novaOrdem = (id: string): O => ({ id: novoId(), numero: "", tipo: id === "
 
 const TECNICOS_FIXOS = ["Miguel", "Marcelo", "Eliezer", "Paulo", "Dayane"] as const;
 
+function InputQuantidadeOS({
+  valor,
+  disabled,
+  onChange,
+}: {
+  valor: number;
+  disabled?: boolean;
+  onChange: (v: number) => void;
+}) {
+  const [texto, setTexto] = useState(String(valor));
+
+  useEffect(() => {
+    const num = Number(texto.replace(",", "."));
+    if (num !== valor && !isNaN(valor)) {
+      setTexto(String(valor));
+    }
+  }, [valor]);
+
+  return (
+    <Input
+      type="text"
+      inputMode="decimal"
+      disabled={disabled}
+      className="w-16 px-1 text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+      value={texto}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => {
+        const v = e.target.value;
+        if (!/^\d*[.,]?\d*$/.test(v)) return;
+        setTexto(v);
+        const parsed = Number(v.replace(",", "."));
+        if (!isNaN(parsed) && parsed > 0) {
+          onChange(parsed);
+        }
+      }}
+      onBlur={() => {
+        const parsed = Number(texto.replace(",", "."));
+        if (isNaN(parsed) || parsed <= 0) {
+          setTexto("1");
+          onChange(1);
+        } else {
+          setTexto(String(parsed));
+          onChange(parsed);
+        }
+      }}
+    />
+  );
+}
+
 function normalizarTexto(s: string) {
   return s
     .toLowerCase()
@@ -675,7 +724,7 @@ function Editor() {
                   ))}
                 </div>
               </div>
-              <Input type="number" step="0.01" min="0" value={i.quantidade} disabled={i.baixado} onChange={(e) => upItem(idx, { quantidade: Number(e.target.value) })} />
+              <InputQuantidadeOS valor={i.quantidade} disabled={i.baixado} onChange={(q) => upItem(idx, { quantidade: q })} />
               <CampoMoeda valor={i.valorUnitario} onValor={(v) => upItem(idx, { valorUnitario: v })} />
               <CampoMoeda
                 valor={i.desconto ?? 0}

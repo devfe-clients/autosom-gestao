@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Campo, PageHeader, SEL, Tabela, TD, Vazio, erroMsg } from "@/components/app/kit";
-import { gravar, novoId, useColecao } from "@/lib/db";
+import { gravar, novoId, useColecao, type Registro } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
 import { meta } from "@/lib/meta";
 import type { Cliente, OrdemServico, Veiculo } from "@/lib/schemas";
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/veiculos")({
   component: Veiculos,
 });
 
-const VAZIO = { clienteId: "", placa: "", marca: "", modelo: "", ano: String(new Date().getFullYear()), cor: "", observacoes: "" };
+const VAZIO = { clienteId: "", placa: "", marca: "", modelo: "", ano: "", cor: "", observacoes: "" };
 
 const MARCAS_POPULARES = [
   "Volkswagen", "Fiat", "Chevrolet", "Ford", "Hyundai", "Toyota", "Honda", "Renault", "Jeep", "Nissan",
@@ -91,10 +91,37 @@ function Veiculos() {
       (digitos.length >= 3 && telDigitos.includes(digitos))
     );
   });
+  const normalizarPlaca = (p: string) => p.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const placaDigitada = normalizarPlaca(form?.placa || "");
+  const veiculoExistente = placaDigitada
+    ? dados.find((v) => v.id !== form?.id && normalizarPlaca(v.placa || "") === placaDigitada)
+    : null;
+
   async function salvar() {
     if (!form) return;
+    const placaLimpa = normalizarPlaca(form.placa || "");
+    if (placaLimpa) {
+      const duplicado = dados.find(
+        (v) => v.id !== form.id && normalizarPlaca(v.placa || "") === placaLimpa,
+      );
+      if (duplicado) {
+        const dono = nomeCli(duplicado.clienteId);
+        const desc = [duplicado.marca, duplicado.modelo].filter(Boolean).join(" ") || "Veículo";
+        return void toast.error(
+          `A placa ${form.placa.toUpperCase()} já está cadastrada para o cliente ${dono} (${desc}). Não é permitido cadastrar a mesma placa duas vezes.`,
+        );
+      }
+    }
     try {
-      await gravar({ autor, escritas: [{ colecao: "veiculos", registro: { ...form, id: form.id ?? novoId() } }] });
+      const anoNum = form.ano.trim() ? Number(form.ano.trim()) : undefined;
+      const { ano: _anoForm, ...resto } = form;
+      const registro: Registro = {
+        ...resto,
+        id: form.id ?? novoId(),
+        placa: form.placa.trim().toUpperCase(),
+        ...(anoNum !== undefined ? { ano: anoNum } : {}),
+      };
+      await gravar({ autor, escritas: [{ colecao: "veiculos", registro }] });
       toast.success("Veículo salvo");
       setForm(null);
     } catch (e) { toast.error(erroMsg(e)); }
@@ -135,11 +162,11 @@ function Veiculos() {
             <tr key={v.id}>
               <td className={`${TD} font-mono font-semibold`}>{v.placa || "—"}</td>
               <td className={TD}>{v.marca} {v.modelo} {v.cor && `· ${v.cor}`}</td>
-              <td className={TD}>{v.ano}</td>
+              <td className={TD}>{v.ano || "—"}</td>
               <td className={TD}>{nomeCli(v.clienteId)}</td>
               <td className={TD}>{ordens.filter((o) => o.veiculoId === v.id).length}</td>
               <td className={`${TD} text-right`}>
-                <Button size="icon" variant="ghost" onClick={() => setForm({ ...VAZIO, ...v, ano: String(v.ano), cor: v.cor ?? "", observacoes: v.observacoes ?? "" })}><Pencil className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" onClick={() => setForm({ ...VAZIO, ...v, ano: v.ano ? String(v.ano) : "", cor: v.cor ?? "", observacoes: v.observacoes ?? "" })}><Pencil className="h-4 w-4" /></Button>
                 {pode("excluir") && <Button size="icon" variant="ghost" onClick={() => void excluir(v)}><Trash2 className="h-4 w-4" /></Button>}
               </td>
             </tr>
@@ -157,8 +184,29 @@ function Veiculos() {
                   {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
                 </select>
               </Campo>
-              <Campo rotulo="Placa (opcional)"><Input value={form.placa} onChange={set("placa")} className="font-mono uppercase" placeholder="ABC1234 ou ABC1D23" /></Campo>
-              <Campo rotulo="Ano"><Input type="number" value={form.ano} onChange={set("ano")} /></Campo>
+              <Campo rotulo="Placa (opcional)">
+                <Input value={form.placa} onChange={set("placa")} className="font-mono uppercase" placeholder="ABC1234 ou ABC1D23" />
+                {veiculoExistente && (
+                  <p className="mt-1 text-xs font-semibold text-destructive">
+                    ⚠️ Placa já cadastrada para {nomeCli(veiculoExistente.clienteId)} ({[veiculoExistente.marca, veiculoExistente.modelo].filter(Boolean).join(" ") || "Veículo"}).
+                  </p>
+                )}
+              </Campo>
+              <Campo rotulo="Ano (opcional)">
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={4}
+                  className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  placeholder="Ex: 2020"
+                  value={form.ano}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/\D/g, "").slice(0, 4);
+                    setForm((f) => f && { ...f, ano: val });
+                  }}
+                />
+              </Campo>
               <Campo rotulo="Marca (opcional)">
                 <Input
                   value={form.marca}

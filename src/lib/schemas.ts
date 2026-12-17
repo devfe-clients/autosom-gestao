@@ -96,11 +96,15 @@ export const veiculoSchema = z.object({
   placa: placaSchema.default(""),
   marca: z.string().trim().max(40).default(""),
   modelo: z.string().trim().max(80).default(""),
-  ano: z.coerce
-    .number()
-    .int()
-    .min(1950, "Ano inválido")
-    .max(new Date().getFullYear() + 1, "Ano inválido"),
+  ano: z.preprocess(
+    (v) => (v === "" || v === undefined || v === null ? undefined : Number(v)),
+    z
+      .number()
+      .int()
+      .min(1950, "Ano inválido")
+      .max(new Date().getFullYear() + 1, "Ano inválido")
+      .optional(),
+  ),
   cor: opc(z.string().trim().max(30)),
   observacoes: opc(z.string().trim().max(1000)),
 });

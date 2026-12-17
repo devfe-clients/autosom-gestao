@@ -127,7 +127,7 @@ export function DocumentoOS({ o, cliente, veiculo, ck, total }: {
             <Dado rotulo="Marca/Modelo" valor={veiculo ? `${veiculo.marca} ${veiculo.modelo}`.trim() : ""} />
             <Dado rotulo="Placa" valor={veiculo?.placa ?? ""} />
             <Dado rotulo="Cor" valor={veiculo?.cor ?? ""} />
-            <Dado rotulo="Ano" valor={veiculo ? String(veiculo.ano) : ""} />
+            <Dado rotulo="Ano" valor={veiculo?.ano ? String(veiculo.ano) : ""} />
             <Dado rotulo="KM" valor={isOS && ck.km ? `${ck.km.toLocaleString("pt-BR")} km` : ""} />
             <p>
               <span className="font-semibold">Chassi:</span>{" "}
