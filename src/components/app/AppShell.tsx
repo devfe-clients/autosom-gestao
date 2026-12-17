@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { LoginScreen } from "./LoginScreen";
 import { AnimacaoNatal } from "./AnimacaoNatal";
+import { AnimacaoAnoNovo } from "./AnimacaoAnoNovo";
 
 type Item = { to: string; label: string; icon: typeof Package; perm: Permissao };
 const GRUPOS: { titulo: string; itens: Item[] }[] = [
@@ -102,7 +103,10 @@ function Lateral({ onNav }: { onNav?: () => void }) {
           <p className="truncate text-sm font-semibold">{usuario?.nome}</p>
           <p className="text-xs text-muted-foreground">{usuario && NOME_PERFIL[usuario.perfil]} · {modoBanco === "firebase" ? "Nuvem" : "Modo local"}</p>
           {usuario?.perfil === "proprietaria" && (
-            <p className="mt-1 text-[11px] text-muted-foreground/80">Aviso de Natal: 21 a 25 de dezembro</p>
+            <>
+              <p className="mt-1 text-[11px] text-muted-foreground/80">Aviso de Natal: 21 a 25 de dezembro</p>
+              <p className="text-[11px] text-muted-foreground/80">Aviso de Ano Novo: 28 a 31/12 e 01/01</p>
+            </>
           )}
         </div>
         <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => void sair()}><LogOut className="mr-2 h-4 w-4" />Sair</Button>
@@ -143,6 +147,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
       <AnimacaoNatal />
+      <AnimacaoAnoNovo />
     </div>
   );
 }
